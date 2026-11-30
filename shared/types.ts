@@ -45,7 +45,7 @@ export interface Agent {
   permissionMode: PermissionMode
   /** Working directory for tools. Defaults to the team workspace. */
   cwd?: string
-  /** Names of team-level MCP servers this employee can use (claude provider). */
+  /** Names of team-level MCP servers this employee can use (claude and opencode providers). */
   mcpServers: string[]
   /** Load the owner's own Claude Code user settings (MCP servers, plugins, skills, CLAUDE.md). */
   inheritClaudeSettings: boolean

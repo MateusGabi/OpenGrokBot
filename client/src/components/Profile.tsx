@@ -226,7 +226,7 @@ export function Profile({ team, agentId, usage, onClose, onSaved }: ProfileProps
                 </option>
               ))}
             </datalist>
-            <small>{MODELS.find((m) => m.id === draft.model)?.hint ?? (kind === 'claude' ? 'Any model id Claude Code accepts.' : kind === 'openai' ? 'Any model the API serves. Test the provider in Settings to list them.' : '"default" uses the CLI’s own configured model.')}</small>
+            <small>{MODELS.find((m) => m.id === draft.model)?.hint ?? (kind === 'claude' ? 'Any model id Claude Code accepts.' : kind === 'openai' ? 'Any model the API serves. Test the provider in Settings to list them.' : kind === 'opencode' ? 'Use provider/model, e.g. anthropic/claude-sonnet-4-5. Leave empty to use the model configured in OpenCode.' : '"default" uses the CLI’s own configured model.')}</small>
           </label>
           <label className="field">
             <span>Effort</span>
@@ -305,13 +305,15 @@ export function Profile({ team, agentId, usage, onClose, onSaved }: ProfileProps
                 ))}
               </div>
             )}
-            <label className="toggle-row">
-              <div>
-                <div className="toggle-title">Use my Claude Code setup</div>
-                <div className="toggle-hint">Loads your own user settings: MCP servers, plugins, skills and CLAUDE.md from ~/.claude.</div>
-              </div>
-              <input type="checkbox" className="toggle" checked={draft.inheritClaudeSettings} onChange={(e) => set('inheritClaudeSettings', e.target.checked)} />
-            </label>
+            {kind === 'claude' && (
+              <label className="toggle-row">
+                <div>
+                  <div className="toggle-title">Use my Claude Code setup</div>
+                  <div className="toggle-hint">Loads your own user settings: MCP servers, plugins, skills and CLAUDE.md from ~/.claude.</div>
+                </div>
+                <input type="checkbox" className="toggle" checked={draft.inheritClaudeSettings} onChange={(e) => set('inheritClaudeSettings', e.target.checked)} />
+              </label>
+            )}
           </section>
         )}
 

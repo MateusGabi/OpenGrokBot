@@ -271,8 +271,7 @@
   "providers": {
     "opencode2": {
       "kind": "opencode",
-      "label": "Opencode + MCP",
-      "baseUrl": "https://opencode.ai/inference/openai/v1"
+      "label": "Opencode CLI"
     }
   },
   "skills": {
