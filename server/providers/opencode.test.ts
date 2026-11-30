@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { existsSync } from 'node:fs'
 import * as opencodeModule from './opencode.js'
 import { runOpencodeTurn } from './opencode.js'
 import { parseTeam } from '../team.js'
@@ -16,11 +17,12 @@ type CliRunner = (command: string, args: string[], opts: {
   onLine?: (line: string) => void
 }) => Promise<CliRun>
 
-function turnParams(sessionId?: string): RunTurnParams {
+function turnParams(sessionId?: string, withMcp = false): RunTurnParams {
   const team = parseTeam({
     company: 'T', owner: { id: 'user', name: 'Boss', title: 'CEO' }, workspace: '.',
     providers: { oc: { kind: 'opencode', label: 'OC' } },
-    agents: [{ id: 'a', name: 'A', role: 'R', color: '#fff', shape: 'blob', provider: 'oc', model: 'default', effort: 'low', personality: 'You are A.', tools: [], mcpServers: [] }],
+    mcpServers: withMcp ? { notion: { type: 'http', url: 'https://example.com/mcp' } } : {},
+    agents: [{ id: 'a', name: 'A', role: 'R', color: '#fff', shape: 'blob', provider: 'oc', model: 'default', effort: 'low', personality: 'You are A.', tools: [], mcpServers: withMcp ? ['notion'] : [] }],
     skills: {}, settings: {},
   }, '.')
   return {
@@ -34,12 +36,12 @@ function turnParams(sessionId?: string): RunTurnParams {
   }
 }
 
-function stub(lines: string[], result: Partial<CliRun> = {}): { run: CliRunner; calls: { command: string; args: string[]; stdin: string; cwd: string }[] } {
-  const calls: { command: string; args: string[]; stdin: string; cwd: string }[] = []
+function stub(lines: string[], result: Partial<CliRun> = {}): { run: CliRunner; calls: { command: string; args: string[]; stdin: string; cwd: string; env: NodeJS.ProcessEnv }[] } {
+  const calls: { command: string; args: string[]; stdin: string; cwd: string; env: NodeJS.ProcessEnv }[] = []
   return {
     calls,
     run: async (command, args, opts) => {
-      calls.push({ command, args, stdin: opts.stdin, cwd: opts.cwd })
+      calls.push({ command, args, stdin: opts.stdin, cwd: opts.cwd, env: opts.env })
       for (const line of lines) opts.onLine?.(line)
       return { exitCode: 0, stdout: lines.join('\n'), stderr: '', aborted: false, ...result }
     },
@@ -180,4 +182,37 @@ test('runOpencodeTurn reports a stopped turn without a CLI error', async () => {
   const result = await runOpencodeTurn(turnParams(), fx.run)
   assert.equal(result.error, 'Stopped.')
   assert.equal(result.text, 'partial')
+})
+
+test('runOpencodeTurn injects the agent MCPs with a private config and a standalone CLI', async () => {
+  const fx = stub([event('text', { type: 'text', text: 'ok' })])
+  await runOpencodeTurn(turnParams(undefined, true), fx.run)
+
+  const call = fx.calls[0]!
+  assert.ok(call.args.includes('--standalone'))
+  const configPath = call.env.OPENCODE_CONFIG
+  assert.ok(configPath)
+  assert.match(call.stdin, /MCP tools from: notion/)
+  assert.ok(!existsSync(configPath))
+})
+
+test('runOpencodeTurn leaves the CLI invocation untouched when the agent has no MCPs', async () => {
+  const fx = stub([])
+  await runOpencodeTurn(turnParams(), fx.run)
+  assert.ok(!fx.calls[0]!.args.includes('--standalone'))
+  assert.equal(fx.calls[0]!.env.OPENCODE_CONFIG, undefined)
+  assert.ok(!fx.calls[0]!.stdin.includes('MCP tools from:'))
+})
+
+test('runOpencodeTurn removes the private config even when the turn is aborted', async () => {
+  const fx = stub([], { aborted: true })
+  await runOpencodeTurn(turnParams(undefined, true), fx.run)
+  assert.ok(fx.calls[0]!.env.OPENCODE_CONFIG)
+  assert.ok(!existsSync(fx.calls[0]!.env.OPENCODE_CONFIG!))
+})
+
+test('applyOpencodeLine reports injected MCP tool activity', () => {
+  const h = handlers()
+  cli.applyOpencodeLine(event('tool_use', { type: 'tool', tool: 'mcp__ogb_notion__ping' }), acc(), h)
+  assert.deepEqual(h.activity, ['mcp__ogb_notion__ping'])
 })

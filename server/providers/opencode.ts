@@ -1,5 +1,6 @@
 import { buildSystemPrompt, buildTurnPrompt, stripSkip } from "../prompt.js";
 import { runCli } from "./cli.js";
+import { prepareOpencodeMcp } from "./opencode-mcp.js";
 import { emptyUsage, type RunTurnParams, type TurnResult, type TurnHandlers } from "./types.js";
 import type { Agent, MessageUsage } from "../../shared/types.js";
 
@@ -91,37 +92,41 @@ export async function runOpencodeTurn(params: RunTurnParams, run: typeof runCli 
   const { team, conversation, agent, sessionId, signal, handlers, note, notes } = params;
   const started = Date.now();
   const cwd = agent.cwd ?? team.workspace;
-  const mcpNote = agent.mcpServers.length > 0
-    ? " MCP servers from OpenGrokBot are not available here; if needed, configure them in the local opencode.json."
-    : "";
-  const stdin = `<system>\n${buildSystemPrompt(team, conversation, agent, mcpNote, notes ?? "")}\n</system>\n\n${buildTurnPrompt(team, conversation, agent, sessionId !== undefined, note)}`;
-  const env: NodeJS.ProcessEnv = { ...process.env, NO_COLOR: "1" };
-  const acc: OpencodeAccumulator = { text: "", usage: emptyUsage(agent.model) };
+  const setup = await prepareOpencodeMcp(team, agent);
+  try {
+    const selectedMcp = agent.mcpServers.filter((name) => name in team.mcpServers);
+    const mcpNote = selectedMcp.length > 0 ? ` You also have MCP tools from: ${selectedMcp.join(", ")}.` : "";
+    const stdin = `<system>\n${buildSystemPrompt(team, conversation, agent, mcpNote, notes ?? "")}\n</system>\n\n${buildTurnPrompt(team, conversation, agent, sessionId !== undefined, note)}`;
+    const env: NodeJS.ProcessEnv = { ...process.env, NO_COLOR: "1", ...setup?.env };
+    const acc: OpencodeAccumulator = { text: "", usage: emptyUsage(agent.model) };
 
-  const result = await run("opencode", opencodeArgs(agent, sessionId), {
-    cwd,
-    env,
-    stdin,
-    signal,
-    onLine: (line) => applyOpencodeLine(line, acc, handlers),
-  });
+    const result = await run("opencode", [...opencodeArgs(agent, sessionId), ...(setup?.args ?? [])], {
+      cwd,
+      env,
+      stdin,
+      signal,
+      onLine: (line) => applyOpencodeLine(line, acc, handlers),
+    });
 
-  acc.usage.durationMs = Date.now() - started;
-  if (result.aborted) {
-    acc.error = "Stopped.";
-  } else {
-    if (result.exitCode !== 0 && !acc.error) {
-      const tail = result.stderr.trim().split("\n").slice(-3).join(" ").trim();
-      acc.error = tail || `opencode exited with code ${result.exitCode}`;
+    acc.usage.durationMs = Date.now() - started;
+    if (result.aborted) {
+      acc.error = "Stopped.";
+    } else {
+      if (result.exitCode !== 0 && !acc.error) {
+        const tail = result.stderr.trim().split("\n").slice(-3).join(" ").trim();
+        acc.error = tail || `opencode exited with code ${result.exitCode}`;
+      }
+      // Auth failures can arrive as an NDJSON error event instead of stderr.
+      if (acc.error && /login|auth|credential/i.test(acc.error) && !/opencode auth login/i.test(acc.error)) {
+        acc.error = `Opencode is not signed in. Run \`opencode auth login\` in a terminal. (${acc.error})`;
+      }
     }
-    // Auth failures can arrive as an NDJSON error event instead of stderr.
-    if (acc.error && /login|auth|credential/i.test(acc.error) && !/opencode auth login/i.test(acc.error)) {
-      acc.error = `Opencode is not signed in. Run \`opencode auth login\` in a terminal. (${acc.error})`;
-    }
+
+    const out: TurnResult = { text: acc.error ? acc.text.trim() : stripSkip(acc.text), usage: acc.usage };
+    if (acc.error) out.error = acc.error;
+    if (acc.sessionId) out.sessionId = acc.sessionId;
+    return out;
+  } finally {
+    await setup?.dispose();
   }
-
-  const out: TurnResult = { text: acc.error ? acc.text.trim() : stripSkip(acc.text), usage: acc.usage };
-  if (acc.error) out.error = acc.error;
-  if (acc.sessionId) out.sessionId = acc.sessionId;
-  return out;
 }
