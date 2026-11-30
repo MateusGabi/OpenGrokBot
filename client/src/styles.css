@@ -267,6 +267,7 @@ textarea {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  overflow-x: hidden;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -281,8 +282,7 @@ textarea {
   border-radius: 14px;
   text-align: left;
   width: 100%;
-  transform-origin: left center;
-  transition: background 0.12s, transform 0.15s ease-out;
+  transition: background 0.12s;
 }
 
 .conversation:hover {
@@ -290,10 +290,6 @@ textarea {
 }
 
 @media (hover: hover) {
-  .conversation:hover {
-    transform: scale(1.02);
-  }
-
   /* "Where will they click?" — a quick sidelong, thoughtful glance. */
   .conversation:hover .avatar-eyes {
     transform: translate(0.9px, -1.7px);
@@ -334,6 +330,7 @@ textarea {
 
 .conversation-title {
   flex: 1;
+  min-width: 0;
   font-weight: 600;
   font-size: 15px;
   white-space: nowrap;
@@ -349,6 +346,7 @@ textarea {
 
 .conversation-preview {
   flex: 1;
+  min-width: 0;
   color: var(--text-muted);
   font-size: 13.5px;
   white-space: nowrap;
@@ -1041,9 +1039,5 @@ textarea {
   .avatar-mouth-thinking,
   .conversation {
     transition: none;
-  }
-
-  .conversation:hover {
-    transform: none;
   }
 }
