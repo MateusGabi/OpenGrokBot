@@ -22,7 +22,7 @@ export const PROVIDER_KINDS: { id: ProviderKind; label: string; hint: string }[]
   { id: 'codex', label: 'Codex CLI', hint: 'OpenAI. Uses your ChatGPT / Codex subscription login (`codex login`). Full coding tools.' },
   { id: 'gemini', label: 'Gemini CLI', hint: 'Google. Signs in with your Google account, the same one Antigravity uses. Full coding tools.' },
   { id: 'openai', label: 'API (OpenAI-compatible)', hint: 'Any chat API: Kimi, OpenRouter, DeepSeek, Groq, xAI Grok, Ollama… Chat plus built-in file/shell tools.' },
-  { id: 'opencode', label: 'Opencode CLI', hint: 'Runs `opencode run` with your local OpenCode login and config. No API key or base URL needed.' },
+  { id: 'opencode', label: 'Opencode CLI', hint: 'Runs `opencode run` with your local OpenCode login and config. Per-agent MCP from the marketplace. No API key or base URL needed.' },
 ]
 
 /** Built-in defaults that always exist in team.providers. */

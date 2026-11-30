@@ -14,6 +14,10 @@ test('opencode is a valid provider kind', () => {
   assert.equal(team.providers.opencode2?.kind, 'opencode')
 })
 
+test('the opencode provider hint advertises per-agent MCP support', () => {
+  assert.match(PROVIDER_KINDS.find((k) => k.id === 'opencode')?.hint ?? '', /MCP/)
+})
+
 test('an opencode CLI provider does not need a base URL', () => {
   const team = parseTeam({
     company: 'T', owner: { id: 'user', name: 'B', title: 'CEO' }, workspace: '.',

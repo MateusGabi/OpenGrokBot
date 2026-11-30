@@ -290,7 +290,7 @@ export function Profile({ team, agentId, usage, onClose, onSaved }: ProfileProps
           </label>
         </section>
 
-        {kind === 'claude' && (
+        {(kind === 'claude' || kind === 'opencode') && (
           <section className="form-section">
             <h3>MCP servers</h3>
             {Object.keys(team.mcpServers).length === 0 ? (
@@ -305,13 +305,15 @@ export function Profile({ team, agentId, usage, onClose, onSaved }: ProfileProps
                 ))}
               </div>
             )}
-            <label className="toggle-row">
-              <div>
-                <div className="toggle-title">Use my Claude Code setup</div>
-                <div className="toggle-hint">Loads your own user settings: MCP servers, plugins, skills and CLAUDE.md from ~/.claude.</div>
-              </div>
-              <input type="checkbox" className="toggle" checked={draft.inheritClaudeSettings} onChange={(e) => set('inheritClaudeSettings', e.target.checked)} />
-            </label>
+            {kind === 'claude' && (
+              <label className="toggle-row">
+                <div>
+                  <div className="toggle-title">Use my Claude Code setup</div>
+                  <div className="toggle-hint">Loads your own user settings: MCP servers, plugins, skills and CLAUDE.md from ~/.claude.</div>
+                </div>
+                <input type="checkbox" className="toggle" checked={draft.inheritClaudeSettings} onChange={(e) => set('inheritClaudeSettings', e.target.checked)} />
+              </label>
+            )}
           </section>
         )}
 
