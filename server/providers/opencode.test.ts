@@ -1,9 +1,50 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as opencodeModule from './opencode.js'
+import { runOpencodeTurn } from './opencode.js'
+import { parseTeam } from '../team.js'
 import { providerKeepsSession } from './index.js'
-import { emptyUsage, type TurnHandlers } from './types.js'
+import { emptyUsage, type TurnHandlers, type RunTurnParams } from './types.js'
+import type { CliRun } from './cli.js'
 import type { Agent, MessageUsage } from '../../shared/types.js'
+
+type CliRunner = (command: string, args: string[], opts: {
+  cwd: string
+  env: NodeJS.ProcessEnv
+  stdin: string
+  signal: AbortSignal
+  onLine?: (line: string) => void
+}) => Promise<CliRun>
+
+function turnParams(sessionId?: string): RunTurnParams {
+  const team = parseTeam({
+    company: 'T', owner: { id: 'user', name: 'Boss', title: 'CEO' }, workspace: '.',
+    providers: { oc: { kind: 'opencode', label: 'OC' } },
+    agents: [{ id: 'a', name: 'A', role: 'R', color: '#fff', shape: 'blob', provider: 'oc', model: 'default', effort: 'low', personality: 'You are A.', tools: [], mcpServers: [] }],
+    skills: {}, settings: {},
+  }, '.')
+  return {
+    team,
+    conversation: {
+      id: 'c', kind: 'dm', name: 'c', memberIds: ['user', 'a'], sessions: {},
+      messages: [{ id: 'm1', conversationId: 'c', authorId: 'user', text: 'مرحبا\nworld', createdAt: 1, status: 'done' }],
+    },
+    agent: team.agents[0]!, provider: team.providers.oc!, sessionId,
+    signal: new AbortController().signal, handlers: { onDelta() {}, onActivity() {}, onSession() {} },
+  }
+}
+
+function stub(lines: string[], result: Partial<CliRun> = {}): { run: CliRunner; calls: { command: string; args: string[]; stdin: string; cwd: string }[] } {
+  const calls: { command: string; args: string[]; stdin: string; cwd: string }[] = []
+  return {
+    calls,
+    run: async (command, args, opts) => {
+      calls.push({ command, args, stdin: opts.stdin, cwd: opts.cwd })
+      for (const line of lines) opts.onLine?.(line)
+      return { exitCode: 0, stdout: lines.join('\n'), stderr: '', aborted: false, ...result }
+    },
+  }
+}
 
 type AgentLike = Pick<Agent, 'model' | 'autoApproveTools' | 'permissionMode'>
 
@@ -50,6 +91,14 @@ test('opencodeArgs uses opencode run with the model and no session on a fresh tu
   assert.ok(!args.includes('--auto'))
 })
 
+test('opencodeArgs omits model references the CLI rejects', () => {
+  for (const model of ['default', 'claude-opus-5', '']) {
+    const agent = { model, autoApproveTools: false, permissionMode: 'dontAsk' } as AgentLike
+    const args = cli.opencodeArgs(agent, undefined)
+    assert.ok(!args.includes('--model'), `unexpected --model for ${model}`)
+  }
+})
+
 test('opencodeArgs resumes a session and auto-approves when configured', () => {
   const agent = { model: 'm', autoApproveTools: true, permissionMode: 'dontAsk' } as AgentLike
   const args = cli.opencodeArgs(agent, 'ses_1')
@@ -92,8 +141,43 @@ test('applyOpencodeLine accumulates usage and cost from step_finish', () => {
     tokens: { input: 10, output: 2, reasoning: 1, cache: { read: 3, write: 4 } },
   }), state, h)
   assert.equal(state.usage.inputTokens, 10)
-  assert.equal(state.usage.outputTokens, 2)
+  assert.equal(state.usage.outputTokens, 3)
   assert.equal(state.usage.cacheReadTokens, 3)
   assert.equal(state.usage.cacheCreationTokens, 4)
   assert.equal(state.usage.costUsd, 0.001)
+})
+
+test('runOpencodeTurn sends persona and transcript on stdin and returns the CLI session', async () => {
+  const fx = stub([event('text', { type: 'text', text: 'Hello' }, 'ses_cli')])
+  const deltas: string[] = []
+  const sessions: string[] = []
+  const p = turnParams()
+  const result = await runOpencodeTurn({ ...p, handlers: { ...p.handlers, onDelta: (t) => deltas.push(t), onSession: (id) => sessions.push(id) } }, fx.run)
+
+  assert.equal(fx.calls[0]!.command, 'opencode')
+  assert.deepEqual(fx.calls[0]!.args.slice(0, 3), ['run', '--format', 'json'])
+  assert.ok(!fx.calls[0]!.args.includes('--model'))
+  assert.match(fx.calls[0]!.stdin, /<system>\nYou are A\./)
+  assert.match(fx.calls[0]!.stdin, /مرحبا\nworld/)
+  assert.equal(result.text, 'Hello')
+  assert.equal(result.sessionId, 'ses_cli')
+  assert.deepEqual(deltas, ['Hello'])
+  assert.deepEqual(sessions, ['ses_cli'])
+
+  await runOpencodeTurn(turnParams('ses_cli'), fx.run)
+  assert.deepEqual(fx.calls[1]!.args.slice(3), ['--session', 'ses_cli'])
+})
+
+test('runOpencodeTurn turns a CLI auth error into a login instruction', async () => {
+  const fx = stub([JSON.stringify({ type: 'error', sessionID: '', error: { type: 'unknown', message: 'not authenticated' } })])
+  const result = await runOpencodeTurn(turnParams(), fx.run)
+  assert.match(result.error ?? '', /not signed in/)
+  assert.match(result.error ?? '', /opencode auth login/)
+})
+
+test('runOpencodeTurn reports a stopped turn without a CLI error', async () => {
+  const fx = stub([event('text', { type: 'text', text: 'partial' })], { aborted: true })
+  const result = await runOpencodeTurn(turnParams(), fx.run)
+  assert.equal(result.error, 'Stopped.')
+  assert.equal(result.text, 'partial')
 })

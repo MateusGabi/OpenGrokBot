@@ -242,7 +242,7 @@ function ProviderSheet({
             label: label.trim() || existing?.label,
           }
         : cliProvider
-          ? { kind, label: label.trim() || pid }
+          ? { kind, label: label.trim() || pid, baseUrl: "", apiKey: "" }
           : {
               kind,
               label: label.trim() || pid,

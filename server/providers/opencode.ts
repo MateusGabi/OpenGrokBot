@@ -37,7 +37,9 @@ export interface OpencodeAccumulator {
 /** Headless invocation. The prompt goes on stdin so non-ASCII text survives Windows shells. */
 export function opencodeArgs(agent: AgentLike, sessionId?: string): string[] {
   const args = ["run", "--format", "json"];
-  if (agent.model) args.push("--model", agent.model);
+  // The CLI only accepts `provider/model`; bare ids and "default" are rejected.
+  // Omitting the flag lets it use the model configured in opencode.json.
+  if (agent.model && agent.model !== "default" && agent.model.includes("/")) args.push("--model", agent.model);
   if (sessionId) args.push("--session", sessionId);
   if (agent.autoApproveTools || agent.permissionMode === "bypassPermissions") args.push("--auto");
   return args;
@@ -76,7 +78,8 @@ export function applyOpencodeLine(line: string, acc: OpencodeAccumulator, handle
     handlers.onActivity(part.state?.title ?? part.tool);
   } else if (ev.type === "step_finish" && part.tokens) {
     acc.usage.inputTokens += part.tokens.input ?? 0;
-    acc.usage.outputTokens += part.tokens.output ?? 0;
+    // MessageUsage has no separate reasoning bucket; reasoning tokens are generated output.
+    acc.usage.outputTokens += (part.tokens.output ?? 0) + (part.tokens.reasoning ?? 0);
     acc.usage.cacheReadTokens += part.tokens.cache?.read ?? 0;
     acc.usage.cacheCreationTokens += part.tokens.cache?.write ?? 0;
     acc.usage.costUsd += part.cost ?? 0;
@@ -84,7 +87,7 @@ export function applyOpencodeLine(line: string, acc: OpencodeAccumulator, handle
 }
 
 /** Opencode CLI in headless mode, using the login and config of the local OpenCode install. */
-export async function runOpencodeTurn(params: RunTurnParams): Promise<TurnResult> {
+export async function runOpencodeTurn(params: RunTurnParams, run: typeof runCli = runCli): Promise<TurnResult> {
   const { team, conversation, agent, sessionId, signal, handlers, note, notes } = params;
   const started = Date.now();
   const cwd = agent.cwd ?? team.workspace;
@@ -95,7 +98,7 @@ export async function runOpencodeTurn(params: RunTurnParams): Promise<TurnResult
   const env: NodeJS.ProcessEnv = { ...process.env, NO_COLOR: "1" };
   const acc: OpencodeAccumulator = { text: "", usage: emptyUsage(agent.model) };
 
-  const run = await runCli("opencode", opencodeArgs(agent, sessionId), {
+  const result = await run("opencode", opencodeArgs(agent, sessionId), {
     cwd,
     env,
     stdin,
@@ -104,13 +107,16 @@ export async function runOpencodeTurn(params: RunTurnParams): Promise<TurnResult
   });
 
   acc.usage.durationMs = Date.now() - started;
-  if (run.aborted) {
+  if (result.aborted) {
     acc.error = "Stopped.";
-  } else if (run.exitCode !== 0 && !acc.error) {
-    const tail = run.stderr.trim().split("\n").slice(-3).join(" ").trim();
-    acc.error = tail || `opencode exited with code ${run.exitCode}`;
-    if (/login|auth|credential/i.test(tail)) {
-      acc.error = `Opencode is not signed in. Run \`opencode auth login\` in a terminal. (${tail})`;
+  } else {
+    if (result.exitCode !== 0 && !acc.error) {
+      const tail = result.stderr.trim().split("\n").slice(-3).join(" ").trim();
+      acc.error = tail || `opencode exited with code ${result.exitCode}`;
+    }
+    // Auth failures can arrive as an NDJSON error event instead of stderr.
+    if (acc.error && /login|auth|credential/i.test(acc.error) && !/opencode auth login/i.test(acc.error)) {
+      acc.error = `Opencode is not signed in. Run \`opencode auth login\` in a terminal. (${acc.error})`;
     }
   }
 

@@ -226,7 +226,7 @@ export function Profile({ team, agentId, usage, onClose, onSaved }: ProfileProps
                 </option>
               ))}
             </datalist>
-            <small>{MODELS.find((m) => m.id === draft.model)?.hint ?? (kind === 'claude' ? 'Any model id Claude Code accepts.' : kind === 'openai' ? 'Any model the API serves. Test the provider in Settings to list them.' : '"default" uses the CLI’s own configured model.')}</small>
+            <small>{MODELS.find((m) => m.id === draft.model)?.hint ?? (kind === 'claude' ? 'Any model id Claude Code accepts.' : kind === 'openai' ? 'Any model the API serves. Test the provider in Settings to list them.' : kind === 'opencode' ? 'Use provider/model, e.g. anthropic/claude-sonnet-4-5. Leave empty to use the model configured in OpenCode.' : '"default" uses the CLI’s own configured model.')}</small>
           </label>
           <label className="field">
             <span>Effort</span>

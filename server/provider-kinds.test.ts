@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { API_PRESETS, MODEL_SUGGESTIONS, PROVIDER_KINDS, TOOLS } from '../shared/catalog.js'
-import { parseTeam } from './team.js'
+import { parseProvider, parseTeam } from './team.js'
 
 test('opencode is a valid provider kind', () => {
   assert.deepEqual(MODEL_SUGGESTIONS.opencode, [])
@@ -22,6 +22,15 @@ test('an opencode CLI provider does not need a base URL', () => {
   }, '.')
   assert.equal(team.providers.opencode2?.kind, 'opencode')
   assert.equal(team.providers.opencode2?.baseUrl, undefined)
+})
+
+test('saving an opencode CLI provider clears a previous API endpoint and key', () => {
+  const current = parseProvider({ kind: 'openai', label: 'Old', baseUrl: 'https://old/v1', apiKey: 'secret' }, 'p')
+  const body = { kind: 'opencode', label: 'OC', baseUrl: '', apiKey: '' }
+  const def = parseProvider({ ...current, ...body, apiKey: body.apiKey }, 'p')
+  assert.equal(def.kind, 'opencode')
+  assert.equal(def.baseUrl, undefined)
+  assert.equal(def.apiKey, undefined)
 })
 
 test('the Opencode CLI preset creates a provider that needs no API endpoint', () => {

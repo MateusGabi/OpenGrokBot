@@ -116,7 +116,7 @@ async function probe(id: string, def: ProviderDef): Promise<ProviderStatus> {
             detail:
               "OpenCode CLI not found. Install it from https://opencode.ai/docs and sign in with `opencode auth login`.",
           };
-        return { ...base, ok: true, detail: `${v} · local CLI login` };
+        return { ...base, ok: true, detail: `${v} · CLI found (login not verified)` };
       }
     }
   } catch (err) {
