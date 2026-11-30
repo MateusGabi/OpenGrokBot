@@ -24,11 +24,11 @@ test('an opencode CLI provider does not need a base URL', () => {
   assert.equal(team.providers.opencode2?.baseUrl, undefined)
 })
 
-test('the Opencode + MCP preset creates a provider that can enable marketplace MCPs', () => {
+test('the Opencode CLI preset creates a provider that needs no API endpoint', () => {
   const preset = API_PRESETS.find((p) => p.id === 'opencode2')
   assert.ok(preset)
   assert.equal(preset.kind, 'opencode')
-  assert.ok(preset.baseUrl)
+  assert.equal(preset.baseUrl, '')
   const team = parseTeam({
     company: 'T', owner: { id: 'user', name: 'B', title: 'CEO' }, workspace: '.',
     providers: { [preset.id]: { kind: preset.kind, label: preset.label, baseUrl: preset.baseUrl } },

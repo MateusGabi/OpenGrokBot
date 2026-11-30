@@ -22,7 +22,7 @@ export const PROVIDER_KINDS: { id: ProviderKind; label: string; hint: string }[]
   { id: 'codex', label: 'Codex CLI', hint: 'OpenAI. Uses your ChatGPT / Codex subscription login (`codex login`). Full coding tools.' },
   { id: 'gemini', label: 'Gemini CLI', hint: 'Google. Signs in with your Google account, the same one Antigravity uses. Full coding tools.' },
   { id: 'openai', label: 'API (OpenAI-compatible)', hint: 'Any chat API: Kimi, OpenRouter, DeepSeek, Groq, xAI Grok, Ollama… Chat plus built-in file/shell tools.' },
-  { id: 'opencode', label: 'Opencode + MCP', hint: 'Opencode OpenAI-compatible API with the employee’s MCP servers (stdio, http, sse).' },
+  { id: 'opencode', label: 'Opencode CLI', hint: 'Runs `opencode run` with your local OpenCode login and config. No API key or base URL needed.' },
 ]
 
 /** Built-in defaults that always exist in team.providers. */
@@ -42,7 +42,7 @@ export const API_PRESETS: { id: string; label: string; baseUrl: string; models: 
   { id: 'openai', label: 'OpenAI API', baseUrl: 'https://api.openai.com/v1', models: ['gpt-5', 'gpt-5-mini', 'gpt-4.1'], keyHint: 'platform.openai.com' },
   { id: 'mistral', label: 'Mistral', baseUrl: 'https://api.mistral.ai/v1', models: ['mistral-large-latest', 'codestral-latest'], keyHint: 'console.mistral.ai' },
   { id: 'ollama', label: 'Ollama (local)', baseUrl: 'http://127.0.0.1:11434/v1', models: ['qwen3:32b', 'llama3.3', 'deepseek-r1:32b'], keyHint: 'No key needed (type anything)' },
-  { id: 'opencode2', label: 'Opencode + MCP', baseUrl: 'https://opencode.ai/inference/openai/v1', models: [], keyHint: 'opencode.ai → dashboard', kind: 'opencode' },
+  { id: 'opencode2', label: 'Opencode CLI', baseUrl: '', models: [], keyHint: '', kind: 'opencode' },
 ]
 
 export const EFFORTS: { id: Effort; label: string }[] = [

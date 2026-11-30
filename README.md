@@ -102,15 +102,17 @@ The build unpacks Electron in a fresh folder under the OS temp directory and cop
 
 ## How providers work
 
-| | Claude | Codex | Gemini | API |
-|---|---|---|---|---|
-| Runs through | Claude Agent SDK (Claude Code) | `codex exec --json` | `gemini --output-format json` | `POST /chat/completions` |
-| Billing | Subscription login, or API key if you add one | ChatGPT subscription, or `OPENAI_API_KEY` | Google account, or `GEMINI_API_KEY` | Your key |
-| Memory | Resumable session per employee per chat | Resumable thread per employee per chat | Recent transcript each turn | Recent transcript each turn |
-| Tools | Read/Edit/Bash/Glob/Grep/WebSearch/WebFetch/subagents + MCP | Codex's own tools; sandbox follows the employee's tools | Gemini's own tools; approval mode follows the employee's tools | Built-in local tools: read/list/search/edit/write files, run commands, fetch URLs |
-| Effort | ✅ | ✅ (`model_reasoning_effort`) | ignored | ignored |
+| | Claude | Codex | Gemini | API | Opencode CLI |
+|---|---|---|---|---|---|
+| Runs through | Claude Agent SDK (Claude Code) | `codex exec --json` | `gemini --output-format json` | `POST /chat/completions` | `opencode run --format json` |
+| Billing | Subscription login, or API key if you add one | ChatGPT subscription, or `OPENAI_API_KEY` | Google account, or `GEMINI_API_KEY` | Your key | Local OpenCode login |
+| Memory | Resumable session per employee per chat | Resumable thread per employee per chat | Recent transcript each turn | Recent transcript each turn | Resumable OpenCode session per employee per chat |
+| Tools | Read/Edit/Bash/Glob/Grep/WebSearch/WebFetch/subagents + MCP | Codex's own tools; sandbox follows the employee's tools | Gemini's own tools; approval mode follows the employee's tools | Built-in local tools: read/list/search/edit/write files, run commands, fetch URLs | OpenCode's own tools; MCP comes from your local `opencode.json` |
+| Effort | ✅ | ✅ (`model_reasoning_effort`) | ignored | ignored | ignored |
 
 Prompts go to the CLIs over stdin, never as arguments, so Arabic and other non-ASCII text survive Windows shells. API keys live in `team.json` on your disk (git-ignored) and are never returned to the browser.
+
+The `opencode` provider needs no API key or base URL: install the CLI, run `opencode auth login` once, and optionally add MCP servers to your global or project `opencode.json`. MCP servers configured in OpenGrokBot's marketplace apply to Claude employees only.
 
 ## FAQ
 
@@ -143,8 +145,8 @@ OpenGrokBot هو بديل مجاني ومفتوح المصدر لـ Grok Bot (ب
 - **General:** company, your name, workspace, group reply mode (smart routing / everyone / mentions only), reply language (auto / Egyptian Arabic / English), notifications, round caps, auto-review rules.
 - **Routines** and **Skills:** see above.
 - **Team:** every employee; click to edit name, role, label, color, shape, provider, model, effort, personality, tools, permissions, working folder, MCP servers, auto-approve, mute.
-- **Providers:** status of each CLI login, API keys, and any number of OpenAI-compatible providers with presets (Kimi, xAI, OpenRouter, DeepSeek, Groq, OpenAI, Mistral, Ollama, Opencode + MCP). To use marketplace MCPs, pick the **Opencode + MCP** provider type for an employee — plain API providers ignore MCP servers.
-- **Marketplace:** one-click MCP servers or a custom stdio/HTTP/SSE server. Adding a server is only half of it: open the employee's profile and tick the server under **MCP servers** (available for Claude and Opencode + MCP providers).
+- **Providers:** status of each CLI login, API keys, and any number of OpenAI-compatible providers with presets (Kimi, xAI, OpenRouter, DeepSeek, Groq, OpenAI, Mistral, Ollama, Opencode CLI). The Opencode CLI provider runs `opencode run` with your local login and needs no key or URL.
+- **Marketplace:** one-click MCP servers or a custom stdio/HTTP/SSE server. Adding a server is only half of it: open the employee's profile and tick the server under **MCP servers** (available for Claude; OpenCode CLI reads MCP from its own `opencode.json`).
 - **Usage:** totals, by employee, by conversation, by model.
 - **Claude account:** login type, Claude Code version, limit windows, refresh.
 
@@ -159,7 +161,7 @@ Everything the UI edits lives here. Safe to edit by hand; restart afterwards.
 | `agents[].provider` | Key into `providers` (`claude`, `codex`, `gemini`, or one you added). |
 | `agents[].model`, `effort` | Model id for that provider (`default` = the CLI's own default) and `low` … `max`. |
 | `agents[].tools`, `permissionMode`, `cwd`, `autoApproveTools` | What the employee may do and where. |
-| `agents[].mcpServers` | Team MCP servers to enable. Works on `claude` and on providers with `kind: 'opencode'` (e.g. the `opencode2` example). |
+| `agents[].mcpServers` | Team MCP servers to enable. Works on `claude`; providers with `kind: 'opencode'` use the local `opencode.json` instead. |
 | `agents[].inheritClaudeSettings` | Claude only: whether to load your `~/.claude` setup. |
 | `agents[].muted` | Only speaks in groups when mentioned. |
 | `providers` | `{ kind, label, apiKey?, baseUrl?, models? }`. Built-ins `claude`, `codex`, `gemini` always exist. |
