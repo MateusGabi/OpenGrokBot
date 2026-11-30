@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as opencodeModule from './opencode.js'
+import { providerKeepsSession } from './index.js'
 import { emptyUsage, type TurnHandlers } from './types.js'
 import type { Agent, MessageUsage } from '../../shared/types.js'
 
@@ -55,6 +56,10 @@ test('opencodeArgs resumes a session and auto-approves when configured', () => {
   assert.ok(args.includes('--session'))
   assert.ok(args.includes('ses_1'))
   assert.ok(args.includes('--auto'))
+})
+
+test('opencode keeps a resumable session per employee', () => {
+  assert.equal(providerKeepsSession('opencode'), true)
 })
 
 test('applyOpencodeLine streams text parts with a blank line between them', () => {

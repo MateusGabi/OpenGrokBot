@@ -14,6 +14,16 @@ test('opencode is a valid provider kind', () => {
   assert.equal(team.providers.opencode2?.kind, 'opencode')
 })
 
+test('an opencode CLI provider does not need a base URL', () => {
+  const team = parseTeam({
+    company: 'T', owner: { id: 'user', name: 'B', title: 'CEO' }, workspace: '.',
+    providers: { opencode2: { kind: 'opencode', label: 'Opencode CLI' } },
+    agents: [], skills: {}, settings: {},
+  }, '.')
+  assert.equal(team.providers.opencode2?.kind, 'opencode')
+  assert.equal(team.providers.opencode2?.baseUrl, undefined)
+})
+
 test('the Opencode + MCP preset creates a provider that can enable marketplace MCPs', () => {
   const preset = API_PRESETS.find((p) => p.id === 'opencode2')
   assert.ok(preset)
