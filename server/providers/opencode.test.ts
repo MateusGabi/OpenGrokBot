@@ -211,6 +211,14 @@ test('runOpencodeTurn removes the private config even when the turn is aborted',
   assert.ok(!existsSync(fx.calls[0]!.env.OPENCODE_CONFIG!))
 })
 
+test('runOpencodeTurn explains selected MCP servers that are missing from the team config', async () => {
+  const p = turnParams(undefined, true)
+  const fx = stub([])
+  await runOpencodeTurn({ ...p, agent: { ...p.agent, mcpServers: ['gone'] } }, fx.run)
+  assert.match(fx.calls[0]!.stdin, /MCP servers gone are not configured in this team/)
+  assert.ok(!fx.calls[0]!.args.includes('--standalone'))
+})
+
 test('applyOpencodeLine reports injected MCP tool activity', () => {
   const h = handlers()
   cli.applyOpencodeLine(event('tool_use', { type: 'tool', tool: 'mcp__ogb_notion__ping' }), acc(), h)

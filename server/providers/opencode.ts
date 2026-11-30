@@ -95,7 +95,12 @@ export async function runOpencodeTurn(params: RunTurnParams, run: typeof runCli 
   const setup = await prepareOpencodeMcp(team, agent);
   try {
     const selectedMcp = agent.mcpServers.filter((name) => name in team.mcpServers);
-    const mcpNote = selectedMcp.length > 0 ? ` You also have MCP tools from: ${selectedMcp.join(", ")}.` : "";
+    const missingMcp = agent.mcpServers.filter((name) => !(name in team.mcpServers));
+    const mcpNote = selectedMcp.length > 0
+      ? ` You also have MCP tools from: ${selectedMcp.join(", ")}.`
+      : missingMcp.length > 0
+        ? ` MCP servers ${missingMcp.join(", ")} are not configured in this team.`
+        : "";
     const stdin = `<system>\n${buildSystemPrompt(team, conversation, agent, mcpNote, notes ?? "")}\n</system>\n\n${buildTurnPrompt(team, conversation, agent, sessionId !== undefined, note)}`;
     const env: NodeJS.ProcessEnv = { ...process.env, NO_COLOR: "1", ...setup?.env };
     const acc: OpencodeAccumulator = { text: "", usage: emptyUsage(agent.model) };
@@ -127,6 +132,11 @@ export async function runOpencodeTurn(params: RunTurnParams, run: typeof runCli 
     if (acc.sessionId) out.sessionId = acc.sessionId;
     return out;
   } finally {
-    await setup?.dispose();
+    // Cleanup must not replace the turn result with a filesystem error.
+    try {
+      await setup?.dispose();
+    } catch (err) {
+      console.warn("[opencode] could not remove temporary MCP config:", err);
+    }
   }
 }
