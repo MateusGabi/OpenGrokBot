@@ -1,15 +1,121 @@
-import { openMcpServers } from './mcp.js'
-import { runOpenAiCompatibleTurn } from './openai.js'
-import type { RunTurnParams, TurnResult } from './types.js'
+import { buildSystemPrompt, buildTurnPrompt, stripSkip } from "../prompt.js";
+import { runCli } from "./cli.js";
+import { emptyUsage, type RunTurnParams, type TurnResult, type TurnHandlers } from "./types.js";
+import type { Agent, MessageUsage } from "../../shared/types.js";
 
-/** Opencode's OpenAI-compatible API with the employee's MCP tools attached. */
-export async function runOpencodeTurn(params: RunTurnParams): Promise<TurnResult> {
-  const { agent, handlers } = params
-  const bundle = await openMcpServers(params.team, agent, handlers.onActivity)
+type AgentLike = Pick<Agent, "model" | "autoApproveTools" | "permissionMode">;
+
+interface OpencodePart {
+  type?: string;
+  text?: string;
+  tool?: string;
+  state?: { status?: string; title?: string; input?: Record<string, unknown> };
+  cost?: number;
+  tokens?: {
+    input?: number;
+    output?: number;
+    reasoning?: number;
+    cache?: { read?: number; write?: number };
+  };
+}
+
+interface OpencodeEvent {
+  type?: string;
+  sessionID?: string;
+  part?: OpencodePart;
+  error?: string | { message?: string };
+  message?: string;
+}
+
+export interface OpencodeAccumulator {
+  text: string;
+  sessionId?: string;
+  error?: string;
+  usage: MessageUsage;
+}
+
+/** Headless invocation. The prompt goes on stdin so non-ASCII text survives Windows shells. */
+export function opencodeArgs(agent: AgentLike, sessionId?: string): string[] {
+  const args = ["run", "--format", "json"];
+  if (agent.model) args.push("--model", agent.model);
+  if (sessionId) args.push("--session", sessionId);
+  if (agent.autoApproveTools || agent.permissionMode === "bypassPermissions") args.push("--auto");
+  return args;
+}
+
+/** Translates one NDJSON line from `opencode run --format json` into chat deltas and stats. */
+export function applyOpencodeLine(line: string, acc: OpencodeAccumulator, handlers: TurnHandlers): void {
+  if (!line.trim().startsWith("{")) return;
+  let ev: OpencodeEvent;
   try {
-    const note = agent.mcpServers.length > 0 ? ` You also have MCP tools from: ${agent.mcpServers.join(', ')}.` : ''
-    return await runOpenAiCompatibleTurn(params, bundle.tools, bundle.callTool, note)
-  } finally {
-    await bundle.close()
+    ev = JSON.parse(line) as OpencodeEvent;
+  } catch {
+    return;
   }
+  if (!ev || typeof ev !== "object") return;
+
+  if (ev.sessionID && acc.sessionId === undefined) {
+    acc.sessionId = ev.sessionID;
+    handlers.onSession(ev.sessionID);
+  }
+
+  if (ev.type === "error") {
+    const msg = typeof ev.error === "string" ? ev.error : ev.error?.message ?? ev.message;
+    acc.error = msg || "Opencode reported an error.";
+    return;
+  }
+
+  const part = ev.part;
+  if (!part) return;
+
+  if (ev.type === "text" && typeof part.text === "string" && part.text.length > 0) {
+    const chunk = acc.text.length > 0 && !acc.text.endsWith("\n\n") ? `\n\n${part.text}` : part.text;
+    acc.text += chunk;
+    handlers.onDelta(chunk);
+  } else if (ev.type === "tool_use" && typeof part.tool === "string") {
+    handlers.onActivity(part.state?.title ?? part.tool);
+  } else if (ev.type === "step_finish" && part.tokens) {
+    acc.usage.inputTokens += part.tokens.input ?? 0;
+    acc.usage.outputTokens += part.tokens.output ?? 0;
+    acc.usage.cacheReadTokens += part.tokens.cache?.read ?? 0;
+    acc.usage.cacheCreationTokens += part.tokens.cache?.write ?? 0;
+    acc.usage.costUsd += part.cost ?? 0;
+  }
+}
+
+/** Opencode CLI in headless mode, using the login and config of the local OpenCode install. */
+export async function runOpencodeTurn(params: RunTurnParams): Promise<TurnResult> {
+  const { team, conversation, agent, sessionId, signal, handlers, note, notes } = params;
+  const started = Date.now();
+  const cwd = agent.cwd ?? team.workspace;
+  const mcpNote = agent.mcpServers.length > 0
+    ? " MCP servers from OpenGrokBot are not available here; if needed, configure them in the local opencode.json."
+    : "";
+  const stdin = `<system>\n${buildSystemPrompt(team, conversation, agent, mcpNote, notes ?? "")}\n</system>\n\n${buildTurnPrompt(team, conversation, agent, sessionId !== undefined, note)}`;
+  const env: NodeJS.ProcessEnv = { ...process.env, NO_COLOR: "1" };
+  const acc: OpencodeAccumulator = { text: "", usage: emptyUsage(agent.model) };
+
+  const run = await runCli("opencode", opencodeArgs(agent, sessionId), {
+    cwd,
+    env,
+    stdin,
+    signal,
+    onLine: (line) => applyOpencodeLine(line, acc, handlers),
+  });
+
+  acc.usage.durationMs = Date.now() - started;
+  if (run.aborted) {
+    acc.error = "Stopped.";
+  } else if (run.exitCode !== 0 && !acc.error) {
+    const tail = run.stderr.trim().split("\n").slice(-3).join(" ").trim();
+    acc.error = tail || `opencode exited with code ${run.exitCode}`;
+    if (/login|auth|credential/i.test(tail)) {
+      acc.error = `Opencode is not signed in. Run \`opencode auth login\` in a terminal. (${tail})`;
+    }
+  }
+
+  const out: TurnResult = { text: acc.error ? acc.text.trim() : stripSkip(acc.text), usage: acc.usage };
+  if (acc.error) out.error = acc.error;
+  if (acc.sessionId) out.sessionId = acc.sessionId;
+  return out;
 }
