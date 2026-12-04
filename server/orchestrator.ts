@@ -332,6 +332,11 @@ export class Orchestrator {
     })
     emit({ type: 'typing', conversationId, agentId: agent.id, on: false })
 
+    if (result.error && /401|403|auth|expired|revoked|not signed in/i.test(result.error)) {
+      // Authentication failures invalidate both resumed and freshly created CLI sessions.
+      this.store.clearSession(conversationId, sessionKey)
+    }
+
     if (result.error && /session|resume|not found|No conversation found|thread/i.test(result.error) && sessionId) {
       // The stored session is gone (e.g. transcript deleted). Forget it and retry once fresh.
       this.store.clearSession(conversationId, sessionKey)

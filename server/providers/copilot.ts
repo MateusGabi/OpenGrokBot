@@ -3,7 +3,7 @@ import { cliVersion, runCli, type CliRun } from './cli.js'
 import { emptyUsage, type RunTurnParams, type TurnResult, type TurnHandlers } from './types.js'
 import type { Agent, MessageUsage, ProviderDef, ProviderStatus } from '../../shared/types.js'
 
-type AgentLike = Pick<Agent, 'model' | 'autoApproveTools' | 'permissionMode'>
+type AgentLike = Pick<Agent, 'model' | 'autoApproveTools' | 'permissionMode'> & Partial<Pick<Agent, 'tools'>>
 
 export interface CopilotAccumulator {
   text: string
@@ -20,6 +20,16 @@ export function copilotArgs(agent: AgentLike, sessionId?: string): string[] {
   }
   if (sessionId?.trim()) args.push(`--resume=${sessionId.trim()}`)
   if (agent.autoApproveTools || agent.permissionMode === 'bypassPermissions') args.push('--allow-all')
+  if (agent.permissionMode === 'plan') {
+    args.push('--available-tools', 'read,glob,grep,web_fetch,web_search')
+  } else if (agent.tools && agent.tools.length === 0) {
+    args.push('--available-tools')
+  } else if (agent.tools) {
+    const allowed = agent.tools
+      .map((tool) => ({ Read: 'read', Glob: 'glob', Grep: 'grep', Edit: 'edit', Write: 'write', Bash: 'shell', WebSearch: 'web_search', WebFetch: 'web_fetch' })[tool])
+      .filter((tool): tool is string => Boolean(tool))
+    if (allowed.length > 0) args.push('--available-tools', allowed.join(','))
+  }
   return args
 }
 
@@ -54,8 +64,8 @@ export async function probeCopilotStatus(
   if (environmentToken) {
     return {
       ...base,
-      ok: true,
-      detail: `${version} · GitHub account login (environment token)`,
+      ok: false,
+      detail: `${version} · authentication source detected, but Copilot login status is not verified. Run \`copilot login\` to verify.`,
       models: [...new Set(['auto', ...(def.models ?? [])])],
     }
   }
@@ -75,14 +85,6 @@ export async function probeCopilotStatus(
         stdin: '',
         signal: AbortSignal.timeout(10_000),
       })
-      if (result.exitCode === 0) {
-        return {
-          ...base,
-          ok: true,
-          detail: `${version} · GitHub account login`,
-          models: [...new Set(['auto', ...(def.models ?? [])])],
-        }
-      }
     } catch {
       // The next credential source or explicit login guidance is tried below.
     }
@@ -169,7 +171,7 @@ export async function runCopilotTurn(
   const started = Date.now()
   const cwd = agent.cwd ?? team.workspace
   const mcpNote = agent.mcpServers.length > 0
-    ? ` MCP servers selected for this agent: ${agent.mcpServers.join(', ')}.`
+    ? ` MCP servers selected for this agent: ${agent.mcpServers.join(', ')}. The direct Copilot CLI runner does not yet inject team MCP servers.`
     : ''
   const stdin = `<system>\n${buildSystemPrompt(team, conversation, agent, mcpNote, notes ?? '')}\n</system>\n\n${buildTurnPrompt(team, conversation, agent, sessionId !== undefined, note)}`
   const acc: CopilotAccumulator = { text: '', usage: emptyUsage(agent.model), lineOutput: false }

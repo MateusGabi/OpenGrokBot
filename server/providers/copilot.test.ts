@@ -78,6 +78,17 @@ test('copilotArgs omits default models and resumes a verified session', () => {
   assert.ok(!copilotArgs(agent, '  ').includes('--resume'))
 })
 
+test('copilotArgs scopes plan mode to read-only tools', () => {
+  const agent = {
+    model: 'auto',
+    autoApproveTools: false,
+    permissionMode: 'plan',
+  } as AgentLike
+  const args = copilotArgs(agent)
+  assert.ok(args.includes('--available-tools'))
+  assert.ok(args.includes('read,glob,grep,web_fetch,web_search'))
+})
+
 test('applyCopilotLine streams text deltas and ignores invalid JSON', () => {
   const h = handlers()
   const acc = accumulator()
@@ -167,7 +178,7 @@ test('Copilot status reports missing CLI installation', async () => {
   assert.match(status.detail, /npm i -g @github\/copilot/)
 })
 
-test('Copilot status reports environment authentication without exposing the token', async () => {
+test('Copilot status does not falsely report environment credentials as verified login', async () => {
   const old = process.env.COPILOT_GITHUB_TOKEN
   process.env.COPILOT_GITHUB_TOKEN = 'secret-token-value'
   try {
@@ -175,8 +186,8 @@ test('Copilot status reports environment authentication without exposing the tok
       cliVersion: async () => 'GitHub Copilot CLI 1.0.121',
       runCli: async () => ({ exitCode: 0, stdout: '', stderr: '', aborted: false }),
     })
-    assert.equal(status.ok, true)
-    assert.match(status.detail, /GitHub account login/)
+    assert.equal(status.ok, false)
+    assert.match(status.detail, /not verified|copilot login/i)
     assert.doesNotMatch(status.detail, /secret-token-value/)
   } finally {
     if (old === undefined) delete process.env.COPILOT_GITHUB_TOKEN

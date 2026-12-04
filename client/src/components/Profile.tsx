@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { EFFORTS, MODELS, MODEL_SUGGESTIONS, PERMISSION_MODES, PROVIDER_KINDS, SHAPES, TOOLS } from '../../../shared/catalog'
-import type { Agent, ApprovalPolicy, AvatarShape, Effort, PermissionMode, ProviderStatus, Team, UsageTotals } from '../../../shared/types'
+import type { Agent, ApprovalPolicy, AvatarShape, Effort, PermissionMode, ProviderKind, ProviderStatus, Team, UsageTotals } from '../../../shared/types'
 import { createAgent, deleteAgent, duplicateAgent, getMemory, providerStatuses, putMemory, updateAgent } from '../api'
 import { formatCost, formatTokens } from '../format'
 import { personFor } from '../people'
@@ -52,9 +52,15 @@ export function Profile({ team, agentId, usage, onClose, onSaved }: ProfileProps
   const [error, setError] = useState<string | null>(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [statuses, setStatuses] = useState<ProviderStatus[]>([])
+  const providerModels = useRef<Partial<Record<ProviderKind, string>>>(
+    existing ? { [team.providers[existing.provider]?.kind ?? 'claude']: existing.model } : {},
+  )
 
   useEffect(() => {
     setDraft(existing ?? blank(team))
+    providerModels.current = existing
+      ? { [team.providers[existing.provider]?.kind ?? 'claude']: existing.model }
+      : {}
     setError(null)
     setConfirmDelete(false)
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -80,7 +86,18 @@ export function Profile({ team, agentId, usage, onClose, onSaved }: ProfileProps
   const changeProvider = (id: string) => {
     const next = team.providers[id]
     const suggestions = next ? [...(next.models ?? []), ...MODEL_SUGGESTIONS[next.kind]] : []
-    setDraft((d) => ({ ...d, provider: id, model: suggestions[0] ?? d.model, tools: d.tools.filter((t) => TOOLS.find((x) => x.id === t)?.kinds.includes(next?.kind ?? 'claude')) }))
+    setDraft((d) => {
+      const previousKind = team.providers[d.provider]?.kind ?? 'claude'
+      providerModels.current[previousKind] = d.model
+      const nextKind = next?.kind ?? 'claude'
+      const nextModel = providerModels.current[nextKind] ?? suggestions[0] ?? d.model
+      return {
+        ...d,
+        provider: id,
+        model: nextModel,
+        tools: d.tools.filter((t) => TOOLS.find((x) => x.id === t)?.kinds.includes(nextKind)),
+      }
+    })
   }
 
   const save = async () => {
