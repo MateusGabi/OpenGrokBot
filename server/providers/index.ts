@@ -4,6 +4,7 @@ import { runCodexTurn } from "./codex.js";
 import { runGeminiTurn } from "./gemini.js";
 import { listOpenAiModels, runOpenAiTurn } from "./openai.js";
 import { runOpencodeTurn } from "./opencode.js";
+import { runCopilotTurn } from "./copilot.js";
 import type { ProviderRunner, RunTurnParams, TurnResult } from "./types.js";
 import type {
   ProviderDef,
@@ -16,13 +17,14 @@ const RUNNERS: Partial<Record<ProviderKind, ProviderRunner>> = {
   claude: runClaudeTurn,
   codex: runCodexTurn,
   gemini: runGeminiTurn,
+  copilot: runCopilotTurn,
   openai: runOpenAiTurn,
   opencode: runOpencodeTurn,
 };
 
 /** Providers whose CLI keeps a resumable session id. */
 export function providerKeepsSession(kind: ProviderKind): boolean {
-  return kind === "claude" || kind === "codex" || kind === "opencode";
+  return kind === "claude" || kind === "codex" || kind === "copilot" || kind === "opencode";
 }
 
 export function runProviderTurn(params: RunTurnParams): Promise<TurnResult> {
