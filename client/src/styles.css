@@ -282,11 +282,16 @@ textarea {
   border-radius: 14px;
   text-align: left;
   width: 100%;
-  transition: background 0.12s;
+  transition: background 0.12s, filter 0.15s ease-out;
 }
 
 .conversation:hover {
   background: var(--bg-hover);
+}
+
+.conversation-list:has(.conversation:hover) .conversation:not(:hover),
+.conversation-list:has(.conversation:focus-visible) .conversation:not(:focus-visible) {
+  filter: blur(1.25px);
 }
 
 @media (hover: hover) {

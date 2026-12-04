@@ -30,3 +30,7 @@ test('package is configured to build a Windows installer', () => {
   assert.match(pkg.devDependencies?.['electron-builder'] ?? '', /^\^?26/)
   assert.match(gitignore, /^release\/$/m)
 })
+
+test('desktop command builds the app before launching Electron', () => {
+  assert.match(pkg.scripts?.desktop ?? '', /^npm run build && node desktop\/launch\.cjs$/)
+})
