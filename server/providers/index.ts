@@ -12,7 +12,7 @@ import type {
   Team,
 } from "../../shared/types.js";
 
-const RUNNERS: Record<ProviderKind, ProviderRunner> = {
+const RUNNERS: Partial<Record<ProviderKind, ProviderRunner>> = {
   claude: runClaudeTurn,
   codex: runCodexTurn,
   gemini: runGeminiTurn,
@@ -26,7 +26,9 @@ export function providerKeepsSession(kind: ProviderKind): boolean {
 }
 
 export function runProviderTurn(params: RunTurnParams): Promise<TurnResult> {
-  return RUNNERS[params.provider.kind](params);
+  const runner = RUNNERS[params.provider.kind];
+  if (!runner) return Promise.resolve({ text: '', error: 'GitHub Copilot CLI support is not implemented yet.' });
+  return runner(params);
 }
 
 const statusCache = new Map<string, { at: number; value: ProviderStatus }>();
@@ -95,6 +97,21 @@ async function probe(id: string, def: ProviderDef): Promise<ProviderStatus> {
           ...base,
           ok: true,
           detail: def.apiKey ? `${v} · API key` : `${v} · Google account login`,
+        };
+      }
+      case "copilot": {
+        const v = await cliVersion("copilot");
+        if (!v)
+          return {
+            ...base,
+            ok: false,
+            detail:
+              "GitHub Copilot CLI not found. Install: npm i -g @github/copilot, then run `copilot login`.",
+          };
+        return {
+          ...base,
+          ok: false,
+          detail: `${v} · login status not checked yet. Run copilot login to authenticate.`,
         };
       }
       case "openai": {

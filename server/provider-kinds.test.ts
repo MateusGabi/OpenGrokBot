@@ -57,3 +57,32 @@ test('opencode agent can configure the local tools the provider actually runs', 
     'Read', 'Glob', 'Grep', 'Edit', 'Write', 'Bash', 'WebFetch',
   ])
 })
+
+test('copilot is a valid provider kind without an API key or base URL', () => {
+  assert.deepEqual(MODEL_SUGGESTIONS.copilot, ['auto'])
+  assert.ok(PROVIDER_KINDS.some((k) => k.id === 'copilot'))
+
+  const team = parseTeam({
+    company: 'T', owner: { id: 'user', name: 'B', title: 'CEO' }, workspace: '.',
+    providers: { copilot: { kind: 'copilot', label: 'GitHub Copilot' } },
+    agents: [], skills: {}, settings: {},
+  }, '.')
+
+  assert.equal(team.providers.copilot?.kind, 'copilot')
+  assert.equal(team.providers.copilot?.baseUrl, undefined)
+  assert.equal(team.providers.copilot?.apiKey, undefined)
+})
+
+test('saving a copilot provider clears a previous API endpoint and key', () => {
+  const current = parseProvider({ kind: 'openai', label: 'Old', baseUrl: 'https://old/v1', apiKey: 'secret' }, 'p')
+  const def = parseProvider({ ...current, kind: 'copilot', label: 'GitHub Copilot', baseUrl: '', apiKey: '' }, 'p')
+  assert.equal(def.kind, 'copilot')
+  assert.equal(def.baseUrl, undefined)
+  assert.equal(def.apiKey, undefined)
+})
+
+test('copilot agent exposes local tools supported by the direct CLI runner', () => {
+  assert.deepEqual(TOOLS.filter((t) => t.kinds.includes('copilot')).map((t) => t.id), [
+    'Read', 'Glob', 'Grep', 'Edit', 'Write', 'Bash', 'WebSearch', 'WebFetch',
+  ])
+})
