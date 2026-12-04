@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { parseTeam } from '../team.js'
 import { emptyUsage, type RunTurnParams, type TurnHandlers } from './types.js'
 import type { CliRun } from './cli.js'
-import { applyCopilotLine, copilotArgs, runCopilotTurn } from './copilot.js'
+import { applyCopilotLine, copilotArgs, probeCopilotStatus, runCopilotTurn } from './copilot.js'
 import { providerKeepsSession } from './index.js'
 import type { Agent } from '../../shared/types.js'
 
@@ -139,4 +139,49 @@ test('runCopilotTurn reports exit failures and aborted turns', async () => {
 
 test('copilot keeps a resumable session per employee', () => {
   assert.equal(providerKeepsSession('copilot'), true)
+})
+
+test('Copilot status reports missing CLI installation', async () => {
+  const status = await probeCopilotStatus('copilot', { kind: 'copilot', label: 'GitHub Copilot' }, {
+    cliVersion: async () => null,
+    runCli: async () => ({ exitCode: 0, stdout: '', stderr: '', aborted: false }),
+  })
+  assert.equal(status.ok, false)
+  assert.match(status.detail, /npm i -g @github\/copilot/)
+})
+
+test('Copilot status reports environment authentication without exposing the token', async () => {
+  const old = process.env.COPILOT_GITHUB_TOKEN
+  process.env.COPILOT_GITHUB_TOKEN = 'secret-token-value'
+  try {
+    const status = await probeCopilotStatus('copilot', { kind: 'copilot', label: 'GitHub Copilot' }, {
+      cliVersion: async () => 'GitHub Copilot CLI 1.0.121',
+      runCli: async () => ({ exitCode: 0, stdout: '', stderr: '', aborted: false }),
+    })
+    assert.equal(status.ok, true)
+    assert.match(status.detail, /GitHub account login/)
+    assert.doesNotMatch(status.detail, /secret-token-value/)
+  } finally {
+    if (old === undefined) delete process.env.COPILOT_GITHUB_TOKEN
+    else process.env.COPILOT_GITHUB_TOKEN = old
+  }
+})
+
+test('Copilot status reports missing login', async () => {
+  const keys = ['COPILOT_GITHUB_TOKEN', 'GH_TOKEN', 'GITHUB_TOKEN'] as const
+  const old = keys.map((key) => [key, process.env[key]] as const)
+  for (const key of keys) delete process.env[key]
+  try {
+    const status = await probeCopilotStatus('copilot', { kind: 'copilot', label: 'GitHub Copilot' }, {
+      cliVersion: async () => 'GitHub Copilot CLI 1.0.121',
+      runCli: async () => ({ exitCode: 1, stdout: '', stderr: 'No authentication information found', aborted: false }),
+    })
+    assert.equal(status.ok, false)
+    assert.match(status.detail, /copilot login/)
+  } finally {
+    for (const [key, value] of old) {
+      if (value === undefined) delete process.env[key]
+      else process.env[key] = value
+    }
+  }
 })

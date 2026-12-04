@@ -4,7 +4,7 @@ import { runCodexTurn } from "./codex.js";
 import { runGeminiTurn } from "./gemini.js";
 import { listOpenAiModels, runOpenAiTurn } from "./openai.js";
 import { runOpencodeTurn } from "./opencode.js";
-import { runCopilotTurn } from "./copilot.js";
+import { probeCopilotStatus, runCopilotTurn } from "./copilot.js";
 import type { ProviderRunner, RunTurnParams, TurnResult } from "./types.js";
 import type {
   ProviderDef,
@@ -102,19 +102,7 @@ async function probe(id: string, def: ProviderDef): Promise<ProviderStatus> {
         };
       }
       case "copilot": {
-        const v = await cliVersion("copilot");
-        if (!v)
-          return {
-            ...base,
-            ok: false,
-            detail:
-              "GitHub Copilot CLI not found. Install: npm i -g @github/copilot, then run `copilot login`.",
-          };
-        return {
-          ...base,
-          ok: false,
-          detail: `${v} · login status not checked yet. Run copilot login to authenticate.`,
-        };
+        return probeCopilotStatus(id, def);
       }
       case "openai": {
         if (!def.baseUrl) return { ...base, ok: false, detail: "No base URL." };

@@ -1,7 +1,7 @@
 import { buildSystemPrompt, buildTurnPrompt, stripSkip } from '../prompt.js'
-import { runCli } from './cli.js'
+import { cliVersion, runCli, type CliRun } from './cli.js'
 import { emptyUsage, type RunTurnParams, type TurnResult, type TurnHandlers } from './types.js'
-import type { Agent, MessageUsage } from '../../shared/types.js'
+import type { Agent, MessageUsage, ProviderDef, ProviderStatus } from '../../shared/types.js'
 
 type AgentLike = Pick<Agent, 'model' | 'autoApproveTools' | 'permissionMode'>
 
@@ -29,6 +29,60 @@ function authError(message: string): boolean {
 
 function reconnectionError(): string {
   return 'GitHub Copilot is not signed in or the session expired. Run copilot login in a terminal or /login in Copilot CLI.'
+}
+
+export async function probeCopilotStatus(
+  id: string,
+  def: ProviderDef,
+  deps: {
+    cliVersion: typeof cliVersion
+    runCli: typeof runCli
+  } = { cliVersion, runCli },
+): Promise<ProviderStatus> {
+  const base = { id, kind: def.kind }
+  const version = await deps.cliVersion('copilot')
+  if (!version) {
+    return {
+      ...base,
+      ok: false,
+      detail: 'GitHub Copilot CLI not found. Install: npm i -g @github/copilot, then run `copilot login`.',
+    }
+  }
+
+  const environmentToken = ['COPILOT_GITHUB_TOKEN', 'GH_TOKEN', 'GITHUB_TOKEN']
+    .some((name) => Boolean(process.env[name]?.trim()))
+  if (environmentToken) {
+    return { ...base, ok: true, detail: `${version} · GitHub account login (environment token)` }
+  }
+
+  const checks: Array<{ command: string; args: string[] }> = [
+    { command: 'gh', args: ['auth', 'status', '--hostname', 'github.com'] },
+  ]
+  if (process.platform === 'win32') checks.push({ command: 'cmdkey', args: ['/list:copilot-cli'] })
+  else if (process.platform === 'darwin') checks.push({ command: 'security', args: ['find-generic-password', '-s', 'copilot-cli'] })
+  else checks.push({ command: 'secret-tool', args: ['search', 'service', 'copilot-cli'] })
+
+  for (const check of checks) {
+    try {
+      const result = await deps.runCli(check.command, check.args, {
+        cwd: process.cwd(),
+        env: process.env,
+        stdin: '',
+        signal: AbortSignal.timeout(10_000),
+      })
+      if (result.exitCode === 0) {
+        return { ...base, ok: true, detail: `${version} · GitHub account login` }
+      }
+    } catch {
+      // The next credential source or explicit login guidance is tried below.
+    }
+  }
+
+  return {
+    ...base,
+    ok: false,
+    detail: `${version} · not logged in. Run \`copilot login\` in a terminal.`,
+  }
 }
 
 function asRecord(value: unknown): Record<string, unknown> {

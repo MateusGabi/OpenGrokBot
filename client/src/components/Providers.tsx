@@ -12,7 +12,7 @@ interface ProvidersProps {
   team: Team;
 }
 
-const BUILT_IN = ["claude", "codex", "gemini"];
+const BUILT_IN = ["claude", "codex", "gemini", "copilot"];
 /** Extra providers a user can add: API endpoints or the local OpenCode CLI. */
 const API_KINDS = PROVIDER_KINDS.filter(
   (k) => k.id === "openai" || k.id === "opencode",
@@ -107,6 +107,17 @@ export function Providers({ team }: ProvidersProps) {
                 </div>
               </div>
               <div className="row-control">
+                {id === "copilot" ? (
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={() => void navigator.clipboard?.writeText(
+                      st?.ok ? "/logout" : st?.detail.includes("not found") ? "npm i -g @github/copilot" : "copilot login",
+                    )}
+                  >
+                    {st?.ok ? "Copy logout" : st?.detail.includes("not found") ? "Copy install" : "Copy login"}
+                  </button>
+                ) : null}
                 <button
                   type="button"
                   className="btn"
