@@ -52,7 +52,12 @@ export async function probeCopilotStatus(
   const environmentToken = ['COPILOT_GITHUB_TOKEN', 'GH_TOKEN', 'GITHUB_TOKEN']
     .some((name) => Boolean(process.env[name]?.trim()))
   if (environmentToken) {
-    return { ...base, ok: true, detail: `${version} · GitHub account login (environment token)` }
+    return {
+      ...base,
+      ok: true,
+      detail: `${version} · GitHub account login (environment token)`,
+      models: [...new Set(['auto', ...(def.models ?? [])])],
+    }
   }
 
   const checks: Array<{ command: string; args: string[] }> = [
@@ -71,7 +76,12 @@ export async function probeCopilotStatus(
         signal: AbortSignal.timeout(10_000),
       })
       if (result.exitCode === 0) {
-        return { ...base, ok: true, detail: `${version} · GitHub account login` }
+        return {
+          ...base,
+          ok: true,
+          detail: `${version} · GitHub account login`,
+          models: [...new Set(['auto', ...(def.models ?? [])])],
+        }
       }
     } catch {
       // The next credential source or explicit login guidance is tried below.

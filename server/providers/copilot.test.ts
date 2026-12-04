@@ -185,3 +185,34 @@ test('Copilot status reports missing login', async () => {
     }
   }
 })
+
+test('Copilot model status keeps auto and accepts a custom persisted model', async () => {
+  const old = process.env.COPILOT_GITHUB_TOKEN
+  process.env.COPILOT_GITHUB_TOKEN = 'secret-token-value'
+  try {
+    const status = await probeCopilotStatus('copilot', {
+      kind: 'copilot',
+      label: 'GitHub Copilot',
+      models: ['custom/copilot-model'],
+    }, {
+      cliVersion: async () => 'GitHub Copilot CLI 1.0.121',
+      runCli: async () => ({ exitCode: 0, stdout: '', stderr: '', aborted: false }),
+    })
+    assert.deepEqual(status.models, ['auto', 'custom/copilot-model'])
+  } finally {
+    if (old === undefined) delete process.env.COPILOT_GITHUB_TOKEN
+    else process.env.COPILOT_GITHUB_TOKEN = old
+  }
+
+  const team = parseTeam({
+    company: 'T', owner: { id: 'user', name: 'Boss', title: 'CEO' }, workspace: '.',
+    providers: { copilot: { kind: 'copilot', label: 'GitHub Copilot', models: ['custom/copilot-model'] } },
+    mcpServers: {}, agents: [{
+      id: 'a', name: 'A', role: 'R', color: '#fff', shape: 'blob',
+      provider: 'copilot', model: 'custom/copilot-model', effort: 'low',
+      personality: 'You are A.', tools: [], mcpServers: [],
+    }],
+    skills: {}, settings: {},
+  }, '.')
+  assert.equal(team.agents[0]?.model, 'custom/copilot-model')
+})
