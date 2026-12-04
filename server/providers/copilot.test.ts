@@ -141,6 +141,23 @@ test('copilot keeps a resumable session per employee', () => {
   assert.equal(providerKeepsSession('copilot'), true)
 })
 
+test('Copilot preserves partial text when an expired session fails', async () => {
+  const result = await runCopilotTurn(turnParams('stale-session'), async (command, args, opts) => {
+    opts.onLine?.(JSON.stringify({ type: 'assistant.message_delta', data: { deltaContent: 'Partial answer' } }))
+    opts.onLine?.(JSON.stringify({ type: 'error', data: { message: '401 session expired' } }))
+    return { exitCode: 0, stdout: '', stderr: '', aborted: false }
+  })
+  assert.equal(result.text, 'Partial answer')
+  assert.match(result.error ?? '', /not signed in or the session expired/)
+  assert.equal(result.sessionId, undefined)
+})
+
+test('Copilot and Claude use independent provider session keys', () => {
+  assert.equal(providerKeepsSession('copilot'), true)
+  assert.equal(providerKeepsSession('claude'), true)
+  assert.equal(providerKeepsSession('gemini'), false)
+})
+
 test('Copilot status reports missing CLI installation', async () => {
   const status = await probeCopilotStatus('copilot', { kind: 'copilot', label: 'GitHub Copilot' }, {
     cliVersion: async () => null,
