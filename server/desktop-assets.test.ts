@@ -22,12 +22,12 @@ test('desktop icon assets exist and are usable', () => {
 })
 
 test('offices bridge exposes only the needed calls and an open notification', () => {
-  const preload = readFileSync(path.join(root, 'desktop', 'offices-preload.cjs'), 'utf8')
+  const preload = readFileSync(path.join(root, 'desktop', 'preload.cjs'), 'utf8')
   assert.doesNotMatch(preload, /https?:\/\//)
   for (const name of ['list', 'create', 'add', 'open', 'rename', 'remove', 'close', 'onOpen']) {
     assert.match(preload, new RegExp(name))
   }
-  assert.match(preload, /exposeInMainWorld\('offices', api\)/)
+  assert.match(preload, /exposeInMainWorld\('offices', offices\)/)
 })
 
 test('office manager lives inside the React app', () => {
@@ -50,7 +50,7 @@ test('desktop opens the manager inside the focused window, not in a new one', ()
   const main = readFileSync(path.join(root, 'desktop', 'main.cjs'), 'utf8')
   assert.doesNotMatch(main, /openManager/)
   assert.doesNotMatch(main, /offices\.html/)
-  assert.match(main, /preload: path\.join\(__dirname, 'offices-preload\.cjs'\)/)
+  assert.match(main, /preload: path\.join\(__dirname, 'preload\.cjs'\)/)
   assert.match(main, /webContents\.send\('offices:open'\)/)
 })
 

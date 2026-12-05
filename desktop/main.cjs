@@ -1,5 +1,5 @@
-// Electron shell: one server child process per office, one window per office,
-// plus a small manager window. Each office keeps its own team/data and port.
+// Electron shell: one server child process per office, one window per office.
+// Each office keeps its own team/data and port; the manager lives inside the app.
 const { app, BrowserWindow, Menu, dialog, ipcMain, shell } = require('electron')
 const { spawn } = require('node:child_process')
 const { mkdirSync } = require('node:fs')
@@ -117,9 +117,13 @@ function openOffice(office) {
     title: titleOf(office),
     autoHideMenuBar: true,
     titleBarStyle: 'hidden',
-    titleBarOverlay: { color: '#141414', symbolColor: '#8f8f8f', height: 40 },
-    webPreferences: { contextIsolation: true, sandbox: true, preload: path.join(__dirname, 'offices-preload.cjs') },
+    // No titleBarOverlay: its native buttons sat on top of the web content and
+    // covered the custom chat header. The header is the drag handle and draws
+    // its own controls; the office bridge rides on this same preload too.
+    webPreferences: { contextIsolation: true, sandbox: true, preload: path.join(__dirname, 'preload.cjs') },
   })
+  win.on('maximize', () => win.webContents.send('window:maximized-change', true))
+  win.on('unmaximize', () => win.webContents.send('window:maximized-change', false))
   win.webContents.setWindowOpenHandler(({ url }) => {
     void shell.openExternal(url)
     return { action: 'deny' }
@@ -195,10 +199,27 @@ handle('remove', (id, deleteData) => {
 })
 handle('close', () => true)
 
+// Window-control IPC is registered once globally and routed to the window that
+// sent the request. Registering per-window (as a single-office shell would) would
+// throw "second handler" errors the moment a second office window opens.
+function registerWindowControls() {
+  const fromSender = (event) => BrowserWindow.fromWebContents(event.sender)
+  ipcMain.handle('window:minimize', (event) => fromSender(event)?.minimize())
+  ipcMain.handle('window:toggle-maximize', (event) => {
+    const w = fromSender(event)
+    if (!w) return
+    if (w.isMaximized()) w.restore()
+    else w.maximize()
+  })
+  ipcMain.handle('window:close', (event) => fromSender(event)?.close())
+  ipcMain.handle('window:is-maximized', (event) => fromSender(event)?.isMaximized() ?? false)
+}
+
 app.whenReady()
   .then(async () => {
     const stateDir = app.getPath('userData')
     mkdirSync(stateDir, { recursive: true })
+    registerWindowControls()
     registry = registryLib.loadOffices(stateDir)
     const id = registryLib.startupId(registry)
     const office = id ? entry(id) : null

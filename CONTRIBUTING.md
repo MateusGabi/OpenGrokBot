@@ -13,7 +13,7 @@ npm test             # unit tests (node --test)
 npm run typecheck    # both tsconfigs
 ```
 
-You need at least one provider signed in to actually talk to employees (`claude`, `codex login`, `gemini`, or an API key in Settings → Providers). The UI, orchestrator and store can be worked on without any provider by reading `data/conversations/*.json`.
+You need at least one provider signed in to actually talk to employees (`claude`, `codex login`, `gemini`, `opencode auth login`, or an API key in Settings → Providers). The UI, orchestrator and store can be worked on without any provider by reading `data/conversations/*.json`.
 
 ## Where things live
 

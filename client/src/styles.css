@@ -53,6 +53,7 @@
   --warning-border: rgba(245, 158, 11, 0.4);
   --warning-border-strong: rgba(245, 158, 11, 0.5);
   --success: #22c55e;
+  --success-soft: rgba(34, 197, 94, 0.12);
 
   --fill-hover: rgba(255, 255, 255, 0.04);
   --fill: rgba(255, 255, 255, 0.08);
@@ -74,8 +75,8 @@
   --backdrop: rgba(0, 0, 0, 0.55);
 
   --radius: 18px;
-  --font: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-  --mono: 'JetBrains Mono', ui-monospace, 'Cascadia Code', 'SF Mono', Menlo, Consolas, monospace;
+  --font: 'Inter Variable', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --mono: 'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, 'Cascadia Code', 'SF Mono', Menlo, Consolas, monospace;
 }
 
 /* Minimalist light theme: off-white canvas, ink text, hairline rules, one accent. */
@@ -128,6 +129,7 @@
   --warning-border: rgba(217, 119, 6, 0.35);
   --warning-border-strong: rgba(217, 119, 6, 0.45);
   --success: #15803d;
+  --success-soft: rgba(21, 128, 61, 0.12);
 
   --fill-hover: rgba(24, 24, 27, 0.04);
   --fill: rgba(24, 24, 27, 0.06);
@@ -265,6 +267,7 @@ textarea {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  overflow-x: hidden;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -279,19 +282,19 @@ textarea {
   border-radius: 14px;
   text-align: left;
   width: 100%;
-  transform-origin: left center;
-  transition: background 0.12s, transform 0.15s ease-out;
+  transition: background 0.12s, filter 0.15s ease-out;
 }
 
 .conversation:hover {
   background: var(--bg-hover);
 }
 
-@media (hover: hover) {
-  .conversation:hover {
-    transform: scale(1.02);
-  }
+.conversation-list:has(.conversation:hover) .conversation:not(:hover),
+.conversation-list:has(.conversation:focus-visible) .conversation:not(:focus-visible) {
+  filter: blur(1.25px);
+}
 
+@media (hover: hover) {
   /* "Where will they click?" — a quick sidelong, thoughtful glance. */
   .conversation:hover .avatar-eyes {
     transform: translate(0.9px, -1.7px);
@@ -332,6 +335,7 @@ textarea {
 
 .conversation-title {
   flex: 1;
+  min-width: 0;
   font-weight: 600;
   font-size: 15px;
   white-space: nowrap;
@@ -347,6 +351,7 @@ textarea {
 
 .conversation-preview {
   flex: 1;
+  min-width: 0;
   color: var(--text-muted);
   font-size: 13.5px;
   white-space: nowrap;
@@ -480,6 +485,35 @@ textarea {
   border-bottom: 1px solid var(--border);
 }
 
+/* Electron-only window controls (the native title bar is hidden). */
+.window-controls {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 2px;
+  margin-right: -8px;
+}
+
+.window-control {
+  width: 34px;
+  height: 34px;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 8px;
+  color: var(--text-muted);
+  transition: background 0.15s, color 0.15s;
+}
+
+.window-control:hover {
+  background: var(--fill);
+  color: var(--text);
+}
+
+.window-control.is-close:hover {
+  background: var(--danger);
+  color: var(--on-accent);
+}
+
 .chat-title {
   flex: 1;
   margin: 0;
@@ -508,7 +542,6 @@ textarea {
   display: flex;
   flex-direction: column;
   gap: 14px;
-  max-width: 980px;
 }
 
 .chat-empty {
@@ -534,7 +567,7 @@ textarea {
   font-size: 13px;
   font-weight: 500;
   letter-spacing: 0.01em;
-  padding-left: 50px;
+  padding-inline-start: 50px;
   margin-bottom: 2px;
 }
 
@@ -604,6 +637,48 @@ textarea {
   background: var(--fill);
   padding: 1px 6px;
   border-radius: 6px;
+}
+
+/* direct URLs in replies: full address visible, with an opens-outside icon */
+.link-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  color: var(--accent-text);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 1px 5px;
+  font-family: var(--mono);
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  text-decoration: none;
+  vertical-align: baseline;
+  direction: ltr;
+}
+
+.link-chip:focus-visible {
+  outline: 2px solid var(--accent-text);
+  outline-offset: 2px;
+}
+
+.link-chip-icon {
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+}
+
+.link-chip > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (hover: hover) {
+  .link-chip:hover {
+    background: var(--fill-hover);
+    border-color: var(--border-strong);
+  }
 }
 
 .bubble .code-block {
@@ -968,9 +1043,5 @@ textarea {
   .avatar-mouth-thinking,
   .conversation {
     transition: none;
-  }
-
-  .conversation:hover {
-    transform: none;
   }
 }

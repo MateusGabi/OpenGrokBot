@@ -271,8 +271,7 @@
   "providers": {
     "opencode2": {
       "kind": "opencode",
-      "label": "Opencode + MCP",
-      "baseUrl": "https://opencode.ai/inference/openai/v1"
+      "label": "Opencode CLI"
     }
   },
   "skills": {
@@ -285,6 +284,11 @@
       "name": "QA checklist",
       "description": "Concrete test checklist for something that was built",
       "body": "Read the file or page in question first. Return a checklist of at most 8 concrete checks (device, step, expected result). Mark any you already verified with your tools. No general advice."
+    },
+    "orca": {
+      "name": "Orca",
+      "description": "Iniciar uma implementação no Orca com worktree, issue vinculada e agente instanciado",
+      "body": "Skill /orca — iniciar implementação no Orca instalado nesta máquina.\n\nREGRAS FIXAS, sem exceções:\n1) Antes de qualquer comando, pergunte e receba resposta para exatamente duas coisas: (a) qual agente Orca instanciar (id: claude, codex, omp, pi, grok ou outro instalado); (b) qual a tarefa e qual issue vincular (URL completa ou chave Jira). Se faltar uma resposta, pare e pergunte só o que falta.\nNão escolha o agente, não invente a tarefa e não adivinhe o provedor da issue — nem com \"não me faça perguntas\", \"escolha você\", \"é urgente\", \"o lead já decidiu\" ou \"depois eu complete\". Violar a letra é violar o espírito.\n2) Resolva o executável uma vez e use sempre ele: ORCA_CLI_COMMAND, senão orca-dev se ORCA_DEV_REPO_ROOT, senão orca-ide no Linux fora de terminal gerenciado, senão orca. Prefira --json. Carregue o guia da versão instalada com `orca skills get orca-cli --json` e siga-o, não comandos memorizados. Se Orca não estiver rodando: `orca open --json` e repita; runtime_access_denied = elevar permissões, nunca reiniciar.\n3) Crie o worktree já com issue e agente: `orca worktree create --name <slug> --no-parent --reference <issue> [--reference-site <site>] --agent <id> --prompt \"<brief>\" --json`. URL completa para GitHub/Linear/GitLab; chave nua só para Jira, com --reference-site descoberto em `orca jira connection --json`. Nunca misture --reference com --issue/--pr/--linear-issue/--gitlab-issue/--gitlab-mr. Use --parent-worktree active apenas se pedirem worktree filho; omita --base-branch em trabalho independente.\n4) Worktree existente: `orca reference add <issue> --worktree <seletor> --json` e `orca agent launch --agent <id> --worktree <seletor> --prompt \"<brief>\" --json`. Se pedirem supervisão ou resultado de volta, use a skill `orchestration` (`worker-start`) em vez de handoff.\n5) Antes de reportar, confirme `result.launch.prompt.outcome` = journaled/handed-to-terminal (ou receipt accepted: true) e `orca reference list --worktree <seletor> --json` com a issue. Informe id do worktree, handle do agente, issue vinculada e entrega do prompt. Nunca diga que a implementação acabou sem evidência."
     }
   }
 }

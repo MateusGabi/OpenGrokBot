@@ -31,7 +31,7 @@ test('electron shell manages one server per office', () => {
   const source = readFileSync(path.join(root, 'desktop/main.cjs'), 'utf8')
   assert.match(source, /loadOffices\(/)
   assert.match(source, /startupId\(/)
-  assert.match(source, /offices-preload\.cjs/)
+  assert.match(source, /preload\.cjs/)
   assert.match(source, /setApplicationMenu\(/)
   assert.match(source, /page-title-updated/)
 })
@@ -51,4 +51,17 @@ test('startup and open failures are shown to the user', () => {
   const source = readFileSync(path.join(root, 'desktop/main.cjs'), 'utf8')
   assert.match(source, /dialog\.showErrorBox\('OpenGrokBot', err instanceof Error/)
   assert.match(source, /registryLib\.assertOfficeDir\(office\)/)
+})
+
+test('window-control IPC is registered once, not per office window', () => {
+  const source = readFileSync(path.join(root, 'desktop/main.cjs'), 'utf8')
+  // openOffice must NOT register window:* handlers: a second office would crash
+  // with "Attempted to register a second handler for 'window:minimize'".
+  const openOfficeBody = source.slice(source.indexOf('function openOffice('), source.indexOf('function publicOffice('))
+  assert.doesNotMatch(openOfficeBody, /ipcMain\.handle\('window:/)
+  // Instead they are registered once at startup and routed to the sender's window.
+  assert.match(source, /function registerWindowControls\(\)/)
+  assert.match(source, /ipcMain\.handle\('window:minimize', \(event\) =>/)
+  assert.match(source, /BrowserWindow\.fromWebContents\(event\.sender\)/)
+  assert.match(source, /registerWindowControls\(\)/)
 })
