@@ -31,6 +31,13 @@ test('package is configured to build a Windows installer', () => {
   assert.match(gitignore, /^release\/$/m)
 })
 
+test('offices manager is packaged with the desktop app', () => {
+  assert.ok(pkg.build?.files?.includes('shared/offices.cjs'), 'registry must be inside app.asar')
+  assert.ok(pkg.build?.files?.includes('scripts/office.cjs'), 'CLI must be inside the package')
+  assert.ok(pkg.build?.files?.includes('desktop/**/*'), 'desktop shell + preload must be inside app.asar')
+  assert.equal(pkg.scripts?.office, 'node scripts/office.cjs')
+})
+
 test('desktop command builds the app before launching Electron', () => {
   assert.match(pkg.scripts?.desktop ?? '', /^npm run build && node desktop\/launch\.cjs$/)
 })
