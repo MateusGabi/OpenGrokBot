@@ -17,6 +17,15 @@ test('desktop build never publishes by itself', () => {
   assert.match(buildWrapper, /publish:\s*'never'/, 'electron-builder must not auto-publish on CI; the workflow owns the release')
 })
 
+test('Windows installer is code-signed when a certificate is available', () => {
+  assert.match(buildWrapper, /WIN_CSC_LINK/, 'certificate must come from the environment, not from the repo')
+  assert.match(buildWrapper, /CSC_KEY_PASSWORD/, 'certificate password must come from the environment')
+  assert.match(buildWrapper, /win:\s*windowsSigningConfig\(\)/, 'signing options must reach the Windows target')
+  assert.match(buildWrapper, /signAndEditExecutable:\s*true/, 'installer and uninstaller must both be signed')
+  assert.match(buildWrapper, /signingHashAlgorithms:\s*\['sha256'\]/, 'SHA-1 is no longer accepted for signing')
+  assert.match(buildWrapper, /forceCodeSigning:\s*hasCertificate/, 'a broken certificate must fail the build, not ship unsigned')
+})
+
 test('package is configured to build a Windows installer', () => {
   assert.equal(pkg.main, 'desktop/main.cjs')
   assert.match(pkg.scripts?.['build:desktop'] ?? '', /node desktop\/build\.cjs/)
