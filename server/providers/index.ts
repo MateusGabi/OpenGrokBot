@@ -4,6 +4,7 @@ import { runCodexTurn } from "./codex.js";
 import { runGeminiTurn } from "./gemini.js";
 import { listOpenAiModels, runOpenAiTurn } from "./openai.js";
 import { runOpencodeTurn } from "./opencode.js";
+import { probeCopilotStatus, runCopilotTurn } from "./copilot.js";
 import type { ProviderRunner, RunTurnParams, TurnResult } from "./types.js";
 import type {
   ProviderDef,
@@ -12,21 +13,24 @@ import type {
   Team,
 } from "../../shared/types.js";
 
-const RUNNERS: Record<ProviderKind, ProviderRunner> = {
+const RUNNERS: Partial<Record<ProviderKind, ProviderRunner>> = {
   claude: runClaudeTurn,
   codex: runCodexTurn,
   gemini: runGeminiTurn,
+  copilot: runCopilotTurn,
   openai: runOpenAiTurn,
   opencode: runOpencodeTurn,
 };
 
 /** Providers whose CLI keeps a resumable session id. */
 export function providerKeepsSession(kind: ProviderKind): boolean {
-  return kind === "claude" || kind === "codex" || kind === "opencode";
+  return kind === "claude" || kind === "codex" || kind === "copilot" || kind === "opencode";
 }
 
 export function runProviderTurn(params: RunTurnParams): Promise<TurnResult> {
-  return RUNNERS[params.provider.kind](params);
+  const runner = RUNNERS[params.provider.kind];
+  if (!runner) return Promise.resolve({ text: '', error: 'GitHub Copilot CLI support is not implemented yet.' });
+  return runner(params);
 }
 
 const statusCache = new Map<string, { at: number; value: ProviderStatus }>();
@@ -96,6 +100,9 @@ async function probe(id: string, def: ProviderDef): Promise<ProviderStatus> {
           ok: true,
           detail: def.apiKey ? `${v} · API key` : `${v} · Google account login`,
         };
+      }
+      case "copilot": {
+        return probeCopilotStatus(id, def);
       }
       case "openai": {
         if (!def.baseUrl) return { ...base, ok: false, detail: "No base URL." };
