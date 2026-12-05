@@ -36,7 +36,7 @@
     "electron": "^38.8.6",
     "electron-builder": "^26.18.0",
     "tsx": "^4.20.0",
-    "typescript": "^5.8.0",
+    "typescript": "^7.0.2",
     "vite": "^6.3.0"
   },
   "main": "desktop/main.cjs",
