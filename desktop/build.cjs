@@ -19,6 +19,29 @@ const stagingOutput = path.join(
   `opengrokbot-build-${process.pid}-${Date.now().toString(36)}`,
 );
 
+// electron-builder reads WIN_CSC_LINK (or CSC_LINK) for the certificate and
+// WIN_CSC_KEY_PASSWORD (or CSC_KEY_PASSWORD) for its password. Keeping them in
+// the environment means no secret ever lands in package.json or in the repo.
+// Local builds without a certificate stay unsigned; CI supplies both secrets
+// and forceCodeSigning turns a broken certificate into a failed build instead
+// of a silently unsigned installer that SmartScreen flags as an unknown vendor.
+function windowsSigningConfig() {
+  const hasCertificate = Boolean(process.env.WIN_CSC_LINK || process.env.CSC_LINK);
+  console.log(
+    hasCertificate
+      ? 'Windows code signing: enabled (certificate read from the environment)'
+      : 'Windows code signing: disabled (no certificate in the environment)',
+  );
+  return {
+    signAndEditExecutable: true,
+    forceCodeSigning: hasCertificate,
+    signtoolOptions: {
+      // Windows no longer accepts SHA-1 for code signing; SHA-256 only.
+      signingHashAlgorithms: ['sha256'],
+    },
+  };
+}
+
 async function publishArtifacts() {
   const entries = await fs.readdir(stagingOutput, { withFileTypes: true });
   const artifacts = entries
@@ -51,7 +74,10 @@ async function main() {
       // its own. That needs a token and aborts before publishArtifacts() runs;
       // the release workflow owns publishing via `gh release create`.
       publish: 'never',
-      config: { directories: { output: stagingOutput } },
+      config: {
+        directories: { output: stagingOutput },
+        win: windowsSigningConfig(),
+      },
     });
     await publishArtifacts();
   } finally {

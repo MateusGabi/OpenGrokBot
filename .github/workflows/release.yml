@@ -59,7 +59,20 @@ jobs:
           cache: npm
       - run: npm ci --ignore-scripts
       - run: npm run build
-      - run: npm run build:desktop
+      - name: Verify code-signing secret
+        shell: bash
+        env:
+          CERT: ${{ secrets.WIN_CSC_LINK }}
+        run: |
+          if [ -z "$CERT" ]; then
+            echo "::error::WIN_CSC_LINK secret is required to sign the Windows installer"
+            exit 1
+          fi
+      - name: Build signed Windows installer
+        run: npm run build:desktop
+        env:
+          WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
       - name: Publish release
         shell: bash
         env:
