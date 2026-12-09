@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { orderConversations } from '../../../shared/conversationOrder'
 import type { ApprovalRequest, Conversation, Team } from '../../../shared/types'
-import { conversationAvatars, conversationTitle, formatTime, personFor } from '../people'
+import { conversationAvatars, conversationTitle, formatTime, personFor, type Person } from '../people'
 import type { Theme } from '../theme'
 import { lastRead } from '../unread'
 import { Avatar, AvatarCluster } from './Avatar'
@@ -128,13 +128,35 @@ export function Sidebar({ team, conversations, activeId, busy, approvals, readTi
           </span>
           <span>Settings</span>
         </button>
-        <button type="button" className="sidebar-item" onClick={onSettings}>
-          <Avatar person={owner} size={30} />
-          <span>{owner.name}</span>
-          <span className="muted small">{team.company}</span>
-        </button>
+        <SidebarUser owner={owner} company={team.company} onClick={onSettings} />
       </div>
     </aside>
+  )
+}
+
+interface SidebarUserProps {
+  owner: Person
+  company: string
+  onClick: () => void
+}
+
+/** The owner strip at the foot of the sidebar: same row anatomy as a conversation, so
+ *  height, spacing, typography, hover and truncation match the list above (MGM-184). */
+export function SidebarUser({ owner, company, onClick }: SidebarUserProps) {
+  return (
+    <button type="button" className="conversation sidebar-user" onClick={onClick}>
+      <span className="conversation-avatar">
+        <Avatar person={owner} size={44} />
+      </span>
+      <span className="conversation-body">
+        <span className="conversation-row">
+          <span className="conversation-title">{owner.name}</span>
+        </span>
+        <span className="conversation-row">
+          <span className="conversation-preview">{company}</span>
+        </span>
+      </span>
+    </button>
   )
 }
 
