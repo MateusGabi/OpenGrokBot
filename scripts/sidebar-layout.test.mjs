@@ -29,3 +29,20 @@ test('long conversation titles and previews can shrink and truncate', () => {
     assert.match(text, /text-overflow:\s*ellipsis/, `${selector} must show truncation`)
   }
 })
+
+test('sidebar footer is separated by the same hairline as other column footers', () => {
+  const bottom = rule('.sidebar-bottom')
+  assert.match(bottom, /border-top:\s*1px solid var\(--border\)/, 'footer needs the token hairline')
+  assert.match(bottom, /padding-top:\s*8px/, 'footer spacing follows the 8pt grid, like .offices-footer')
+  assert.doesNotMatch(bottom, /#[0-9a-fA-F]{3,8}\b|rgb\(/, 'footer colors come from tokens only')
+})
+
+test('hover blur stays scoped to the conversation list, never the footer (MGM-156)', () => {
+  assert.match(
+    styles,
+    /\.conversation-list:has\(\.conversation:hover\)\s+\.conversation:not\(:hover\)/,
+    'blur must only apply to rows inside the conversation list',
+  )
+  assert.doesNotMatch(styles, /\.sidebar-user[^{]*\{[^}]*blur/, 'the user footer must not be blurred')
+  assert.doesNotMatch(styles, /\.sidebar:has\([^{]*\{[^}]*blur/, 'hovering the footer must not blur the list')
+})
