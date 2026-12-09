@@ -12,9 +12,9 @@ test('release workflow always syncs the lockfile', () => {
   assert.match(workflow, /npm version "\$VERSION" --no-git-tag-version --allow-same-version/)
 })
 
-test('release workflow signs the Windows installer with repository secrets', () => {
-  assert.match(workflow, /WIN_CSC_LINK:\s*\$\{\{\s*secrets\.WIN_CSC_LINK\s*\}\}/)
-  assert.match(workflow, /WIN_CSC_KEY_PASSWORD:\s*\$\{\{\s*secrets\.WIN_CSC_KEY_PASSWORD\s*\}\}/)
-  assert.match(workflow, /WIN_CSC_LINK secret is required to sign the Windows installer/, 'missing certificate must fail before publishing')
-  assert.match(workflow, /Build signed Windows installer/)
+test('release workflow builds the Windows installer without code signing', () => {
+  assert.doesNotMatch(workflow, /secrets\.WIN_CSC_LINK/, 'job must not depend on a certificate secret (MGM-186)')
+  assert.doesNotMatch(workflow, /secrets\.WIN_CSC_KEY_PASSWORD/, 'job must not depend on a certificate password secret')
+  assert.doesNotMatch(workflow, /Verify code-signing secret/, 'no signing gate may block the release')
+  assert.match(workflow, /- name: Build Windows installer\r?\n\s*run: npm run build:desktop/)
 })

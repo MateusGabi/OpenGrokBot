@@ -100,28 +100,38 @@ npm run build:desktop   # produces release\OpenGrokBot Setup <version>.exe
 
 The build unpacks Electron in a fresh folder under the OS temp directory and copies only the finished installer (plus `latest.yml` and the block map) into `release/`. Staging outside the repo avoids the Windows `EBUSY`/`EPERM` failure where an editor, search indexer or file preview keeps `release\win-unpacked\resources\default_app.asar` open while electron-builder renames `win-unpacked.tmp`.
 
-### Signing the Windows installer
+### Code signing (currently disabled)
 
-Releases are built on GitHub Actions and the installer/uninstaller are code-signed, so Windows shows a verified publisher instead of the "Unknown publisher" SmartScreen prompt with **Run anyway**. Two repository secrets are required:
+Releases are built on GitHub Actions and the Windows installer is **unsigned** by decision (MGM-186): there is no code-signing certificate yet. On first run SmartScreen shows "Unknown publisher" — click **More info → Run anyway**. This is expected until a certificate is purchased (MGM-187).
+
+`desktop/build.cjs` auto-detects a certificate from the environment (`WIN_CSC_LINK`/`CSC_LINK`, password in `WIN_CSC_KEY_PASSWORD`/`CSC_KEY_PASSWORD`). With none set, signing is skipped; with one set, `forceCodeSigning` fails the build instead of shipping a broken signature. The release workflow reads no certificate secret today.
+
+To re-enable signing once a valid certificate exists, add the repository secrets under **Settings → Secrets and variables → Actions**:
 
 | Secret | Value |
 | --- | --- |
 | `WIN_CSC_LINK` | The code-signing certificate (`.pfx`/`.p12`), base64-encoded — electron-builder also accepts a file path or URL |
 | `WIN_CSC_KEY_PASSWORD` | The certificate's private-key password — optional if the `.pfx` has none |
 
-On the machine that holds the certificate, generate the base64 value and add the secrets under **Settings → Secrets and variables → Actions → New repository secret**:
-
 ```powershell
 [Convert]::ToBase64String([IO.File]::ReadAllBytes(".\cert.pfx")) | Set-Clipboard
 ```
 
-The release workflow refuses to publish without `WIN_CSC_LINK`, and `forceCodeSigning` fails the build if the certificate cannot sign, so an unsigned installer is never uploaded. Local builds stay unsigned unless you set the same environment variables before `npm run build:desktop`. Verify a signed artifact with:
+Then restore the `env` block on the "Build Windows installer" step in `.github/workflows/release.yml`:
+
+```yaml
+        env:
+          WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+```
+
+Verify a signed artifact with:
 
 ```powershell
 Get-AuthenticodeSignature ".\release\OpenGrokBot Setup <version>.exe" | Select-Object Status, SignerCertificate
 ```
 
-> SmartScreen needs reputation as well as a signature. An OV certificate removes the "unknown vendor" label but a fresh certificate can still show a warning until the file earns reputation; an **EV** certificate (or Azure Trusted Signing) gets reputation immediately. In either case `Status` above must be `Valid`.
+> SmartScreen needs reputation as well as a signature. An OV certificate removes the "unknown vendor" label but a fresh certificate can still show a warning until the file earns reputation; an **EV** certificate (or Azure Trusted Signing) gets reputation immediately.
 
 ## How providers work
 
