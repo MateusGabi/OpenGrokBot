@@ -22,9 +22,11 @@ const stagingOutput = path.join(
 // electron-builder reads WIN_CSC_LINK (or CSC_LINK) for the certificate and
 // WIN_CSC_KEY_PASSWORD (or CSC_KEY_PASSWORD) for its password. Keeping them in
 // the environment means no secret ever lands in package.json or in the repo.
-// Local builds without a certificate stay unsigned; CI supplies both secrets
-// and forceCodeSigning turns a broken certificate into a failed build instead
-// of a silently unsigned installer that SmartScreen flags as an unknown vendor.
+// CI supplies no certificate today (MGM-186): the installer ships unsigned by
+// decision, and the SmartScreen warning is expected. The auto-detect stays so
+// the certificate purchased in MGM-187 can be plugged in without touching the
+// rest of the pipeline; forceCodeSigning then turns a broken certificate into
+// a failed build instead of a silently unsigned installer.
 function windowsSigningConfig() {
   const hasCertificate = Boolean(process.env.WIN_CSC_LINK || process.env.CSC_LINK);
   console.log(
@@ -86,7 +88,11 @@ async function main() {
   }
 }
 
-main().catch((error) => {
-  console.error(error);
-  process.exitCode = 1;
-});
+module.exports = { windowsSigningConfig };
+
+if (require.main === module) {
+  main().catch((error) => {
+    console.error(error);
+    process.exitCode = 1;
+  });
+}

@@ -1,10 +1,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import path from 'node:path'
+
+const require = createRequire(import.meta.url)
 
 const root = process.cwd()
 const pkg = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8')) as {
+  author?: string
   main?: string
   scripts?: Record<string, string>
   build?: { appId?: string; productName?: string; files?: string[]; win?: { target?: string; icon?: string } }
@@ -12,6 +16,44 @@ const pkg = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8')) as
 }
 const gitignore = readFileSync(path.join(root, '.gitignore'), 'utf8')
 const buildWrapper = readFileSync(path.join(root, 'desktop/build.cjs'), 'utf8')
+
+const signingEnvKeys = ['WIN_CSC_LINK', 'CSC_LINK', 'WIN_CSC_KEY_PASSWORD', 'CSC_KEY_PASSWORD'] as const
+function withSigningEnv<T>(vars: Record<string, string | undefined>, fn: () => T): T {
+  const saved = Object.fromEntries(signingEnvKeys.map((k) => [k, process.env[k]]))
+  for (const k of signingEnvKeys) delete process.env[k]
+  Object.assign(process.env, vars)
+  try { return fn() } finally {
+    for (const k of signingEnvKeys) {
+      if (saved[k] === undefined) delete process.env[k]
+      else process.env[k] = saved[k]
+    }
+  }
+}
+const { windowsSigningConfig } = require(path.join(root, 'desktop/build.cjs')) as {
+  windowsSigningConfig: () => { forceCodeSigning: boolean; signtoolOptions: { signingHashAlgorithms: string[] } }
+}
+
+test('without a certificate the build does not force code signing', () => {
+  withSigningEnv({}, () => {
+    const cfg = windowsSigningConfig()
+    assert.equal(cfg.forceCodeSigning, false)
+    assert.deepEqual(cfg.signtoolOptions.signingHashAlgorithms, ['sha256'])
+  })
+})
+
+test('a certificate in the environment enables signing (plug-ready for MGM-187)', () => {
+  withSigningEnv({ WIN_CSC_LINK: 'dGVzdA==' }, () => {
+    assert.equal(windowsSigningConfig().forceCodeSigning, true)
+  })
+  withSigningEnv({ CSC_LINK: 'dGVzdA==' }, () => {
+    assert.equal(windowsSigningConfig().forceCodeSigning, true)
+  })
+})
+
+test('package.json declares an author', () => {
+  assert.ok(pkg.author, 'electron-builder warns and package metadata is incomplete without author')
+  assert.match(pkg.author!, /<[^>]+@[^>]+>/, 'author must include an email')
+})
 
 test('desktop build never publishes by itself', () => {
   assert.match(buildWrapper, /publish:\s*'never'/, 'electron-builder must not auto-publish on CI; the workflow owns the release')

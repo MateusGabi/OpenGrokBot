@@ -21,3 +21,17 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npx vite build
+
+  desktop:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm run build:desktop
+      - name: Verify installer artifact
+        shell: bash
+        run: test -n "$(find release -maxdepth 1 -name 'OpenGrokBot Setup *.exe')"
