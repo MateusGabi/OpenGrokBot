@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "description": "Your own AI company in a group chat: employees with personas that talk to you and to each other, running on the subscriptions you already pay for (Claude, Codex, Gemini) or any API (Kimi, OpenRouter, Ollama…). Grok Bot, but open and yours.",
+  "author": "Mateus Moreira <mateusgabimoreira@gmail.com>",
   "scripts": {
     "dev": "concurrently -k -n server,client -c blue,magenta \"npm:dev:server\" \"npm:dev:client\"",
     "dev:server": "tsx watch server/index.ts",

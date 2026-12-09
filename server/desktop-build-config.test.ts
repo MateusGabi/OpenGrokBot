@@ -5,6 +5,7 @@ import path from 'node:path'
 
 const root = process.cwd()
 const pkg = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8')) as {
+  author?: string
   main?: string
   scripts?: Record<string, string>
   build?: { appId?: string; productName?: string; files?: string[]; win?: { target?: string; icon?: string } }
@@ -12,6 +13,11 @@ const pkg = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8')) as
 }
 const gitignore = readFileSync(path.join(root, '.gitignore'), 'utf8')
 const buildWrapper = readFileSync(path.join(root, 'desktop/build.cjs'), 'utf8')
+
+test('package.json declares an author', () => {
+  assert.ok(pkg.author, 'electron-builder warns and package metadata is incomplete without author')
+  assert.match(pkg.author!, /<[^>]+@[^>]+>/, 'author must include an email')
+})
 
 test('desktop build never publishes by itself', () => {
   assert.match(buildWrapper, /publish:\s*'never'/, 'electron-builder must not auto-publish on CI; the workflow owns the release')
