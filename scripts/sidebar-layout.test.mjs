@@ -15,6 +15,10 @@ test('conversation hover does not scale rows beyond the sidebar scrollport', () 
   assert.doesNotMatch(styles, /\.conversation:hover\s*\{[^}]*\btransform\s*:/, 'Hover scaling creates horizontal overflow')
 })
 
+test('block headings do not scale on hover either, keeping the list free of horizontal overflow', () => {
+  assert.doesNotMatch(styles, /\.section-toggle:hover\s*\{[^}]*\btransform\s*:/, 'Hover scaling creates horizontal overflow')
+})
+
 test('conversation list clips horizontal overflow while retaining vertical scrolling', () => {
   const list = rule('.conversation-list')
   assert.match(list, /overflow-y:\s*auto/)

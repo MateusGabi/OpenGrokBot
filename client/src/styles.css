@@ -273,6 +273,50 @@ textarea {
   gap: 2px;
 }
 
+/* ---------- sidebar blocks: "Groups" and "Directs" ---------- */
+
+.section-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.section-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  margin-top: 4px;
+  padding: 8px 10px 6px 8px;
+  border-radius: 10px;
+  text-align: left;
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+  transition: background 0.12s, color 0.12s;
+}
+
+.section-toggle:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.section-count {
+  margin-left: auto;
+  font-weight: 500;
+}
+
+.section-chevron {
+  flex-shrink: 0;
+  transition: transform 0.15s ease-out;
+}
+
+.section-toggle[aria-expanded='false'] .section-chevron {
+  transform: rotate(-90deg);
+}
+
 .conversation {
   display: grid;
   grid-template-columns: 56px 1fr;
@@ -1042,7 +1086,8 @@ textarea {
   .avatar-brow,
   .avatar-mouth,
   .avatar-mouth-thinking,
-  .conversation {
+  .conversation,
+  .section-chevron {
     transition: none;
   }
 }
