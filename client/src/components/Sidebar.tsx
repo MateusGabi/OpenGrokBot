@@ -1,7 +1,8 @@
-import { useState } from 'react'
-import { orderConversations } from '../../../shared/conversationOrder'
+import { Fragment, useState } from 'react'
+import { CONVERSATION_SECTIONS, type ConversationSection } from '../../../shared/conversationSections'
 import type { ApprovalRequest, Conversation, Team } from '../../../shared/types'
 import { conversationAvatars, conversationTitle, formatTime, personFor, type Person } from '../people'
+import { sidebarList, useCollapsedSections } from '../sidebar'
 import type { Theme } from '../theme'
 import { lastRead } from '../unread'
 import { Avatar, AvatarCluster } from './Avatar'
@@ -26,12 +27,11 @@ interface SidebarProps {
 export function Sidebar({ team, conversations, activeId, busy, approvals, readTick, onSelect, onMenu, onSettings, onNewChat, onSearch, theme, onToggleTheme }: SidebarProps) {
   const [q, setQ] = useState('')
   const [showHidden, setShowHidden] = useState(false)
+  const [collapsed, toggleSection] = useCollapsedSections()
   const owner = personFor(team, 'user')
   void readTick
-  const ordered = orderConversations(conversations, team)
-  const filtered = ordered.filter((c) => conversationTitle(team, c).toLowerCase().includes(q.trim().toLowerCase()))
-  const visible = filtered.filter((c) => !c.hidden)
-  const hidden = filtered.filter((c) => c.hidden)
+  const list = sidebarList(conversations, team, q)
+  const hidden = list.hidden
   const attention = new Set(approvals.map((a) => a.conversationId))
 
   const row = (c: Conversation) => {
@@ -113,7 +113,14 @@ export function Sidebar({ team, conversations, activeId, busy, approvals, readTi
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Filter" />
       </label>
       <nav className="conversation-list">
-        {visible.map(row)}
+        {CONVERSATION_SECTIONS.map((section) => (
+          <Fragment key={section}>
+            <SectionHeader id={section} label={SECTION_LABELS[section]} count={list[section].length} collapsed={collapsed[section]} onToggle={toggleSection} />
+            <div id={sectionRowsId(section)} className="section-rows">
+              {!collapsed[section] && list[section].map(row)}
+            </div>
+          </Fragment>
+        ))}
         {hidden.length > 0 && (
           <button type="button" className="hidden-toggle" onClick={() => setShowHidden((v) => !v)}>
             {showHidden ? 'Hide hidden chats' : `Show ${hidden.length} hidden chat${hidden.length === 1 ? '' : 's'}`}
@@ -131,6 +138,37 @@ export function Sidebar({ team, conversations, activeId, busy, approvals, readTi
         <SidebarUser owner={owner} company={team.company} onClick={onSettings} />
       </div>
     </aside>
+  )
+}
+
+/** The visible block names; "canal" stays an internal concept. */
+const SECTION_LABELS: Record<ConversationSection, string> = { groups: 'Groups', directs: 'Directs' }
+
+/** DOM id of the chats a block heading shows and hides. */
+const sectionRowsId = (id: ConversationSection): string => `sidebar-section-${id}`
+
+interface SectionHeaderProps {
+  id: ConversationSection
+  label: string
+  count: number
+  collapsed: boolean
+  onToggle: (id: ConversationSection) => void
+}
+
+/** The heading of a block: collapses or expands the chats listed under it. */
+export function SectionHeader({ id, label, count, collapsed, onToggle }: SectionHeaderProps) {
+  return (
+    <button
+      type="button"
+      className="section-toggle"
+      aria-expanded={!collapsed}
+      aria-controls={sectionRowsId(id)}
+      onClick={() => onToggle(id)}
+    >
+      <ChevronIcon />
+      <span className="section-label">{label}</span>
+      <span className="section-count">{count}</span>
+    </button>
   )
 }
 
@@ -171,6 +209,14 @@ function PlusIcon() {
   return (
     <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
       <path d="M10 4v12M4 10h12" />
+    </svg>
+  )
+}
+
+function ChevronIcon() {
+  return (
+    <svg className="section-chevron" width="12" height="12" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M5 8l5 5 5-5" />
     </svg>
   )
 }

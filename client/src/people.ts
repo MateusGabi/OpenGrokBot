@@ -1,4 +1,5 @@
 import type { Agent, Conversation, Team } from '../../shared/types'
+import { channelName, sectionOf } from '../../shared/conversationSections'
 
 export interface Person {
   id: string
@@ -24,6 +25,8 @@ export function conversationTitle(team: Team, c: Conversation): string {
     const other = c.memberIds.find((id) => id !== 'user')
     return other ? personFor(team, other).label : c.name
   }
+  // A group with two or more bots is a channel: it reads as "#launch-room".
+  if (c.name && sectionOf(c) === 'groups') return channelName(c.name)
   if (c.id !== 'group' && c.name) return c.name
   return c.memberIds.map((id) => personFor(team, id).label).join(', ')
 }
