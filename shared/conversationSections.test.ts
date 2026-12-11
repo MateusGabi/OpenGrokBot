@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { sectionOf, splitIntoSections } from './conversationSections.js'
+import { channelName, sectionOf, splitIntoSections } from './conversationSections.js'
 import type { Conversation } from './types.js'
 
 function chat(id: string, kind: 'dm' | 'group', bots: string[]): Conversation {
@@ -29,6 +29,12 @@ test('the same bot listed twice is still one bot', () => {
 
 test('a group left with no bots is not a direct chat', () => {
   assert.equal(sectionOf(chat('g-empty', 'group', [])), 'groups')
+})
+
+test('a group name reads like a channel: "#" plus a hyphenated lowercase slug', () => {
+  assert.equal(channelName('Launch room'), '#launch-room')
+  assert.equal(channelName('  Product   war room '), '#product-war-room')
+  assert.equal(channelName('Team'), '#team')
 })
 
 test('conversations split into both blocks without losing or repeating any', () => {

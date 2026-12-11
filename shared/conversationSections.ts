@@ -25,6 +25,14 @@ export function sectionOf(c: Conversation): ConversationSection {
   return botCount(c) === 1 ? 'directs' : 'groups'
 }
 
+/**
+ * The name a group shows in the interface, channel-style: "#" plus the name in
+ * lowercase with hyphens instead of spaces ("Launch room" → "#launch-room").
+ */
+export function channelName(name: string): string {
+  return `#${name.trim().toLowerCase().replace(/\s+/g, '-')}`
+}
+
 /** Split conversations into their blocks, keeping the given order inside each. */
 export function splitIntoSections(conversations: Conversation[]): ConversationSections {
   const sections: ConversationSections = { directs: [], groups: [] }

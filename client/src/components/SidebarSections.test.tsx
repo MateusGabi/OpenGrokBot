@@ -5,6 +5,7 @@ import { createElement, type ComponentProps, type ReactElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { ConversationSection } from '../../../shared/conversationSections'
 import type { Conversation, Team } from '../../../shared/types'
+import { conversationTitle } from '../people'
 import { loadCollapsedSections, saveCollapsedSections, sidebarList, useCollapsedSections } from '../sidebar'
 import { SectionHeader, Sidebar } from './Sidebar'
 
@@ -146,7 +147,7 @@ test('each block lists its chats by the latest activity', () => {
 })
 
 test('the filter narrows both blocks and keeps their order', () => {
-  // "a" matches "Cia | PM", "Ana | Engineer" and "Ana and Bo", nothing else.
+  // "a" matches "Cia | PM", "Ana | Engineer" and the group listed as "#ana-and-bo", nothing else.
   const list = sidebarList(roster, team, 'a')
   assert.deepEqual(ids(list.directs), ['dm-cia', 'dm-ana'])
   assert.deepEqual(ids(list.groups), ['g-ana-bo'])
@@ -184,7 +185,14 @@ test('a one-bot chat sits under Directs and a chat with two or more bots under G
   installStorage(t)
   const [groups, directs] = blocks(render())
   assert.deepEqual(rowsOf(directs), ['Bo | Designer', 'Cia | PM', 'Ana | Engineer', 'Solo project'])
-  assert.deepEqual(rowsOf(groups), ['Ana and Bo', 'Quiet room'])
+  assert.deepEqual(rowsOf(groups), ['#ana-and-bo', '#quiet-room'])
+})
+
+test('groups read as channels, while a chat with one bot keeps its person label', () => {
+  assert.equal(conversationTitle(team, chat('group', 'group', 'Team', ['ana', 'bo'])), '#team', 'the main group shows its channel, not the list of members')
+  assert.equal(conversationTitle(team, chat('g-launch', 'group', 'Launch room', ['ana', 'bo'])), '#launch-room')
+  assert.equal(conversationTitle(team, chat('g-solo', 'group', 'Solo project', ['ana'])), 'Solo project', 'one bot is a direct chat, not a channel')
+  assert.equal(conversationTitle(team, chat('dm-ana', 'dm', '', ['ana'])), 'Ana | Engineer')
 })
 
 test('the block counts add up to the chats listed', (t) => {
@@ -206,7 +214,8 @@ test('hidden chats stay out of both blocks and keep their own toggle', (t) => {
   installStorage(t)
   const secret = { ...chat('g-secret', 'group', 'Secret', ['ana', 'bo'], 400), hidden: true }
   const [groups, directs] = blocks(render({ conversations: [...roster, secret] }))
-  assert.ok(!directs.includes('Secret') && !groups.includes('Secret'), 'a hidden chat is not listed in a block')
+  assert.doesNotMatch(groups, /secret/i, 'a hidden chat is not listed in a block')
+  assert.doesNotMatch(directs, /secret/i)
   assert.equal(countOf(groups), 2, 'nor is it counted')
   assert.match(directs, /class="hidden-toggle">Show 1 hidden chat</, 'hidden chats keep their own toggle after the last block')
 })
