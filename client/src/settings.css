@@ -85,7 +85,9 @@
   transition: opacity 0.15s;
 }
 
-.message-row:hover .message-meta {
+/* Hovering the message, or focusing anything in it from the keyboard, shows its actions. */
+.message-row:hover .message-meta,
+.message-row:focus-within .message-meta {
   opacity: 1;
 }
 
