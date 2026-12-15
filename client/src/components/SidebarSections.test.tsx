@@ -84,6 +84,7 @@ function render(overrides: Partial<Props> = {}): string {
       conversations: roster,
       activeId: '',
       busy: new Set<string>(),
+      working: new Map(),
       approvals: [],
       readTick: 0,
       onSelect: () => {},

@@ -12,6 +12,8 @@ interface SidebarProps {
   conversations: Conversation[]
   activeId: string
   busy: Set<string>
+  /** Employee ids currently executing, per conversation. */
+  working: Map<string, Set<string>>
   approvals: ApprovalRequest[]
   /** Bumped by the parent whenever read markers change, so badges refresh. */
   readTick: number
@@ -24,7 +26,7 @@ interface SidebarProps {
   onToggleTheme: () => void
 }
 
-export function Sidebar({ team, conversations, activeId, busy, approvals, readTick, onSelect, onMenu, onSettings, onNewChat, onSearch, theme, onToggleTheme }: SidebarProps) {
+export function Sidebar({ team, conversations, activeId, busy, working, approvals, readTick, onSelect, onMenu, onSettings, onNewChat, onSearch, theme, onToggleTheme }: SidebarProps) {
   const [q, setQ] = useState('')
   const [showHidden, setShowHidden] = useState(false)
   const [collapsed, toggleSection] = useCollapsedSections()
@@ -55,7 +57,7 @@ export function Sidebar({ team, conversations, activeId, busy, approvals, readTi
         }}
       >
         <span className="conversation-avatar">
-          <AvatarCluster people={people} size={c.kind === 'group' ? 40 : 44} />
+          <AvatarCluster people={people} size={c.kind === 'group' ? 40 : 44} working={working.get(c.id)} />
         </span>
         <span className="conversation-body">
           <span className="conversation-row">

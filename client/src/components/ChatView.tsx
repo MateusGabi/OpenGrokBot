@@ -115,7 +115,7 @@ export function ChatView({ team, conversation, typing, usage, approvals, jumpTo,
   return (
     <section className="chat">
       <header className="chat-header">
-        <AvatarCluster people={people} size={30} />
+        <AvatarCluster people={people} size={30} working={typing} />
         <h1 className="chat-title">{conversationTitle(team, conversation)}</h1>
         {convUsage && (
           <span className="chat-usage" title="Tokens and API-equivalent cost of this conversation">
@@ -149,7 +149,7 @@ export function ChatView({ team, conversation, typing, usage, approvals, jumpTo,
                 </span>
                 <div className="message-row">
                   <span className="message-avatar">
-                    <Avatar person={p} size={28} />
+                    <Avatar person={p} size={28} working />
                   </span>
                   <div className="bubble bubble-typing" aria-label={`${p.name} is typing`}>
                     <span />
@@ -213,7 +213,7 @@ function MessageGroup({ team, group, onReply }: { team: Team; group: Group; onRe
         const shared = m.attachments && m.attachments.length > 0 ? m.attachments : !mine && m.status === 'done' ? producedFiles(m.text).map(attachmentFromPath) : []
         return (
           <div key={m.id} id={`m-${m.id}`} className="message-row">
-            {!mine && <span className="message-avatar">{last && (isRoutine ? <span className="routine-avatar">⏰</span> : <Avatar person={person} size={28} />)}</span>}
+            {!mine && <span className="message-avatar">{last && (isRoutine ? <span className="routine-avatar">⏰</span> : <Avatar person={person} size={28} working={m.status === 'streaming'} />)}</span>}
             <div className="bubble-wrap">
               {m.replyTo && (
                 <div className="reply-quote" dir="auto">
