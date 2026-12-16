@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import test, { type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
-import { createElement } from 'react'
+import { createElement, type ComponentProps } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { Conversation, Message, Team } from '../../../shared/types'
 import { markRead, markUnread } from '../unread'
@@ -54,24 +54,30 @@ function installStorage(t: TestContext) {
   return storage
 }
 
+/**
+ * The sidebar's props plus `working`, the employees executing in each chat. Main's Sidebar requires it since
+ * MGM-233; declaring it here keeps this test typechecking on the branch and once it merges with main.
+ */
+type Props = ComponentProps<typeof Sidebar> & { working: Map<string, Set<string>> }
+
 function render(conversations: Conversation[]): string {
-  return renderToStaticMarkup(
-    createElement(Sidebar, {
-      team,
-      conversations,
-      activeId: '',
-      busy: new Set<string>(),
-      approvals: [],
-      readTick: 0,
-      onSelect: () => {},
-      onMenu: () => {},
-      onSettings: () => {},
-      onNewChat: () => {},
-      onSearch: () => {},
-      theme: 'dark',
-      onToggleTheme: () => {},
-    }),
-  )
+  const props: Props = {
+    team,
+    conversations,
+    activeId: '',
+    busy: new Set<string>(),
+    working: new Map(),
+    approvals: [],
+    readTick: 0,
+    onSelect: () => {},
+    onMenu: () => {},
+    onSettings: () => {},
+    onNewChat: () => {},
+    onSearch: () => {},
+    theme: 'dark',
+    onToggleTheme: () => {},
+  }
+  return renderToStaticMarkup(createElement(Sidebar, props))
 }
 
 /** The unread badge of each chat, in list order: its number, or nothing when the chat has none. */
