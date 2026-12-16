@@ -8,15 +8,36 @@ import { providerGate } from './gate.js'
 import type { Memory } from './memory.js'
 import { findMentions } from './mentions.js'
 import { routeSpeakers, type RouteMode } from './router.js'
+import { isTransientTurnError } from './resilience.js'
 import type { Store } from './store.js'
 import { summarizeUsage } from './usage.js'
-import type { Agent, Attachment, Conversation, Message, ProviderDef, ProviderQueueState, Routine, Team } from '../shared/types.js'
+import type { Agent, Attachment, Conversation, Message, ProviderDef, ProviderQueueState, RestingState, Routine, Team } from '../shared/types.js'
 
 interface RoundState {
   running: boolean
   abort: AbortController | null
   pending: { message: Message; forced?: Agent[]; note?: string }[]
 }
+
+interface RestingTurn {
+  state: RestingState
+  wake: () => void
+}
+
+export interface OrchestratorOptions {
+  /** Error classifier owned by MGM-257. Defaults to its conservative placeholder. */
+  isTransientError?: (error: string) => boolean
+  /** Test seam for the provider call. */
+  runTurn?: typeof runAgentTurn
+  /** Test seam for the break lengths. Defaults to 30 s, 2 min, 5 min. */
+  restPausesMs?: readonly number[]
+}
+
+/** MGM-273: one pause for each retry, 30 s → 2 min → 5 min. */
+export const REST_PAUSES_MS = [30_000, 120_000, 300_000] as const
+
+const RESTING_LINE = 'ufa, cansei. Descansando um pouco aqui.'
+const AUTH_ERROR = /401|403|auth|expired|revoked|not signed in/i
 
 /**
  * Decide who speaks first for an owner message without the router (DMs, mentions, the
@@ -59,6 +80,10 @@ export interface PostOptions {
 
 export class Orchestrator {
   private readonly rounds = new Map<string, RoundState>()
+  private readonly rests = new Map<string, RestingTurn>()
+  private readonly pauses: readonly number[]
+  private readonly isTransient: (error: string) => boolean
+  private readonly runProvider: typeof runAgentTurn
 
   constructor(
     private readonly getTeam: () => Team,
@@ -68,10 +93,20 @@ export class Orchestrator {
     private readonly memory: Memory,
     /** Whether a file path may be shown in the chat (inside the workspace, an employee folder, or uploads). */
     private readonly allowedFile: (p: string) => boolean,
-  ) {}
+    options: OrchestratorOptions = {},
+  ) {
+    this.pauses = options.restPausesMs ?? REST_PAUSES_MS
+    this.isTransient = options.isTransientError ?? isTransientTurnError
+    this.runProvider = options.runTurn ?? runAgentTurn
+  }
 
   isBusy(conversationId: string): boolean {
     return this.rounds.get(conversationId)?.running ?? false
+  }
+
+  /** Employees currently waiting out a transient provider failure. */
+  restingStates(): RestingState[] {
+    return [...this.rests.values()].map((r) => r.state)
   }
 
   busyIds(): string[] {
@@ -82,6 +117,8 @@ export class Orchestrator {
   post(conversationId: string, text: string, opts: PostOptions = {}): Message {
     const conversation = this.store.get(conversationId)
     if (!conversation) throw new Error(`unknown conversation ${conversationId}`)
+    // The owner's new message has priority: drop any scheduled retry right away.
+    if ((opts.authorId ?? 'user') === 'user') this.cancelRest(conversationId)
     const message: Message = {
       id: randomUUID(),
       conversationId,
@@ -117,7 +154,12 @@ export class Orchestrator {
     const before = conversation.messages.length
     const trigger = this.post(routine.conversationId, `⏰ ${routine.name}\n${routine.instruction}`, { authorId: 'routine', forced: [agent], note: ROUTINE_NOTE })
     await this.waitForIdle(routine.conversationId)
-    const reply = this.store.get(routine.conversationId)?.messages.slice(before + 1).find((m) => m.authorId === agent.id)
+    // The last bubble is the real outcome; earlier ones may be rest announcements.
+    const reply = this.store
+      .get(routine.conversationId)
+      ?.messages.slice(before + 1)
+      .filter((m) => m.authorId === agent.id && !m.resting)
+      .at(-1)
     if (!reply) return {}
     if (reply.status === 'error') throw new Error(reply.text.replace(/^⚠️\s*/, ''))
     void trigger
@@ -125,6 +167,7 @@ export class Orchestrator {
   }
 
   stop(conversationId: string): void {
+    this.cancelRest(conversationId)
     const state = this.rounds.get(conversationId)
     if (!state) return
     state.pending = []
@@ -268,7 +311,7 @@ export class Orchestrator {
   }
 
   /** Runs one agent turn, streaming into a message. Returns the final text ('' if skipped/error). */
-  private async turn(conversationId: string, agent: Agent, signal: AbortSignal, note?: string): Promise<string> {
+  private async turn(conversationId: string, agent: Agent, signal: AbortSignal, note?: string, restCycle = 0): Promise<string> {
     const conversation = this.store.get(conversationId)
     if (!conversation) return ''
     const team = this.getTeam()
@@ -312,7 +355,7 @@ export class Orchestrator {
     const sessionId = providerKeepsSession(provider.kind) ? conversation.sessions[sessionKey] : undefined
     const notes = this.memory.read(agent.id)
 
-    const result = await runAgentTurn({
+    const result = await this.runProvider({
       team,
       conversation,
       agent,
@@ -357,7 +400,7 @@ export class Orchestrator {
     })
     emit({ type: 'typing', conversationId, agentId: agent.id, on: false })
 
-    if (result.error && /401|403|auth|expired|revoked|not signed in/i.test(result.error)) {
+    if (result.error && AUTH_ERROR.test(result.error)) {
       // Authentication failures invalidate both resumed and freshly created CLI sessions.
       this.store.clearSession(conversationId, sessionKey)
     }
@@ -365,13 +408,34 @@ export class Orchestrator {
     if (result.error && /session|resume|not found|No conversation found|thread/i.test(result.error) && sessionId) {
       // The stored session is gone (e.g. transcript deleted). Forget it and retry once fresh.
       this.store.clearSession(conversationId, sessionKey)
-      if (!started) return this.turn(conversationId, agent, signal, note)
+      if (!started) return this.turn(conversationId, agent, signal, note, restCycle)
     }
 
     const usagePatch = result.usage ? { usage: result.usage } : {}
 
+    // The queue line describes the wait for a provider slot, not this outcome, so it
+    // never survives into the resting (MGM-273) or error bubble.
+    if (result.error) setQueue(null)
+
+    // A transient failure before any tool ran is safe to retry: show the rest state,
+    // then come back to the same turn with the same session. After the last pause the
+    // error falls through to the normal red bubble.
+    if (result.error && this.canRest(conversationId, agent, message, result.error, signal, restCycle)) {
+      const cycle = restCycle + 1
+      const pause = this.pauses[restCycle] ?? 0
+      const resting: RestingState = { conversationId, agentId: agent.id, until: Date.now() + pause, cycle, maxCycles: this.pauses.length }
+      start()
+      const done = this.store.updateMessage(conversationId, message.id, { text: RESTING_LINE, status: 'done', resting: true, ...usagePatch }) ?? { ...message, text: RESTING_LINE, status: 'done' as const }
+      emit({ type: 'message:done', message: done })
+      this.emitUsage()
+      const woke = await this.rest(resting, pause, signal)
+      if (!woke) return ''
+      // The employee may have been removed from the chat while resting.
+      if (!this.store.get(conversationId)?.memberIds.includes(agent.id)) return ''
+      return this.turn(conversationId, agent, signal, note, cycle)
+    }
+
     if (result.error) {
-      setQueue(null)
       start()
       const text = message.text.trim().length > 0 ? message.text : `⚠️ ${result.error}`
       const done = this.store.updateMessage(conversationId, message.id, { text, status: 'error', ...usagePatch }) ?? { ...message, text, status: 'error' as const }
@@ -397,6 +461,53 @@ export class Orchestrator {
     emit({ type: 'message:done', message: done })
     this.emitUsage()
     return result.text
+  }
+
+  private canRest(conversationId: string, agent: Agent, message: Message, error: string, signal: AbortSignal, restCycle: number): boolean {
+    if (restCycle >= this.pauses.length) return false
+    if (signal.aborted) return false
+    if (/^stopped\.?$/i.test(error)) return false
+    if (!this.isTransient(error)) return false
+    // Auth failures keep today's behavior: no rest, no retry.
+    if (AUTH_ERROR.test(error)) return false
+    // No idempotence in our code: never replay a turn that already ran a tool.
+    if ((message.activity?.length ?? 0) > 0) return false
+    const conversation = this.store.get(conversationId)
+    if (!conversation || !conversation.memberIds.includes(agent.id)) return false
+    // A newer owner message is already queued; it goes first.
+    if (this.state(conversationId).pending.length > 0) return false
+    return true
+  }
+
+  /** Wait out one pause. Returns false when a stop, the owner, or a new message wakes it early. */
+  private rest(state: RestingState, pause: number, signal: AbortSignal): Promise<boolean> {
+    return new Promise((resolve) => {
+      const key = `${state.conversationId}:${state.agentId}`
+      let settled = false
+      let timer: NodeJS.Timeout | undefined
+      let onAbort = (): void => {}
+      const finish = (woke: boolean): void => {
+        if (settled) return
+        settled = true
+        if (timer) clearTimeout(timer)
+        signal.removeEventListener('abort', onAbort)
+        this.rests.delete(key)
+        emit({ type: 'resting:end', conversationId: state.conversationId, agentId: state.agentId })
+        resolve(woke)
+      }
+      onAbort = () => finish(false)
+      timer = setTimeout(() => finish(true), pause)
+      signal.addEventListener('abort', onAbort, { once: true })
+      this.rests.set(key, { state, wake: () => finish(false) })
+      emit({ type: 'resting', resting: state })
+    })
+  }
+
+  /** Drop every scheduled retry in a conversation (owner message or stop). */
+  private cancelRest(conversationId: string): void {
+    for (const turn of [...this.rests.values()]) {
+      if (turn.state.conversationId === conversationId) turn.wake()
+    }
   }
 
   private emitUsage(): void {

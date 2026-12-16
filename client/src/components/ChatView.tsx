@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { ApprovalRequest, Conversation, Message, Team, UsageSummary } from '../../../shared/types'
+import type { ApprovalRequest, Conversation, Message, RestingState, Team, UsageSummary } from '../../../shared/types'
 import { formatCost, formatDuration, formatTokens, modelLabel } from '../format'
 import { conversationAvatars, conversationTitle, personFor, type Person } from '../people'
 import { ApprovalCard } from './Approval'
@@ -13,6 +13,7 @@ interface ChatViewProps {
   team: Team
   conversation: Conversation
   typing: Set<string>
+  resting?: RestingState[]
   usage: UsageSummary
   approvals: ApprovalRequest[]
   jumpTo: string | null
@@ -69,16 +70,17 @@ function WindowControls() {
   )
 }
 
-export function ChatView({ team, conversation, typing, usage, approvals, jumpTo, onEditAgent, onReply, profileOpen }: ChatViewProps) {
+export function ChatView({ team, conversation, typing, resting, usage, approvals, jumpTo, onEditAgent, onReply, profileOpen }: ChatViewProps) {
   const scroller = useRef<HTMLDivElement | null>(null)
   const pinned = useRef(true)
   const [showInfo, setShowInfo] = useState(true)
   const groups = groupMessages(conversation.messages)
   const typingPeople = [...typing].filter((id) => !conversation.messages.some((m) => m.authorId === id && m.status === 'streaming')).map((id) => personFor(team, id))
   const pendingHere = approvals.filter((a) => a.conversationId === conversation.id)
+  const restingHere = resting ?? []
 
   const lastMessage = conversation.messages[conversation.messages.length - 1]
-  const lastKey = `${conversation.id}:${conversation.messages.length}:${lastMessage?.text.length ?? 0}:${typingPeople.length}:${pendingHere.length}`
+  const lastKey = `${conversation.id}:${conversation.messages.length}:${lastMessage?.text.length ?? 0}:${typingPeople.length}:${pendingHere.length}:${restingHere.length}`
   // Keep the view pinned to the bottom while streaming, unless the user scrolled up.
   useEffect(() => {
     const el = scroller.current
@@ -143,6 +145,27 @@ export function ChatView({ team, conversation, typing, usage, approvals, jumpTo,
             {pendingHere.map((r) => (
               <ApprovalCard key={r.id} team={team} request={r} />
             ))}
+            {restingHere.map((r) => {
+              const p = personFor(team, r.agentId)
+              return (
+                <div key={`rest-${r.agentId}`} className="message-group is-agent">
+                  <span className="message-label" style={{ color: p.color }}>
+                    {p.label}
+                  </span>
+                  <div className="message-row">
+                    <span className="message-avatar">
+                      <Avatar person={p} size={28} />
+                    </span>
+                    <div className="bubble bubble-resting" role="status">
+                      <span>Resting — back at {new Date(r.until).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</span>
+                      <span className="resting-cycle">
+                        {r.cycle}/{r.maxCycles}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              )
+            })}
             {typingPeople.map((p) => (
               <div key={p.id} className="message-group is-agent">
                 <span className="message-label" style={{ color: p.color }}>

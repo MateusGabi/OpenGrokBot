@@ -1,4 +1,4 @@
-import type { AccountStatus, AppState, ApprovalRequest, Conversation, Message, Routine, ServerEvent, Team, UsageSummary } from '../../shared/types'
+import type { AccountStatus, AppState, ApprovalRequest, Conversation, Message, RestingState, Routine, ServerEvent, Team, UsageSummary } from '../../shared/types'
 
 export interface UiState {
   team: Team | null
@@ -10,6 +10,7 @@ export interface UiState {
   account: AccountStatus
   routines: Routine[]
   approvals: ApprovalRequest[]
+  resting: RestingState[]
 }
 
 export type Action =
@@ -29,6 +30,7 @@ export const initialState: UiState = {
   account: { windows: {} },
   routines: [],
   approvals: [],
+  resting: [],
 }
 
 function patchConversation(state: UiState, id: string, fn: (c: Conversation) => Conversation): UiState {
@@ -57,6 +59,7 @@ export function reducer(state: UiState, action: Action): UiState {
         account: action.state.account,
         routines: action.state.routines ?? [],
         approvals: action.state.approvals ?? [],
+        resting: action.state.resting ?? [],
       }
     case 'event': {
       const ev = action.event
@@ -114,6 +117,13 @@ export function reducer(state: UiState, action: Action): UiState {
           return { ...state, approvals: state.approvals.filter((a) => a.id !== ev.id) }
         case 'routines':
           return { ...state, routines: ev.routines }
+        case 'resting':
+          return {
+            ...state,
+            resting: [...state.resting.filter((r) => !(r.conversationId === ev.resting.conversationId && r.agentId === ev.resting.agentId)), ev.resting],
+          }
+        case 'resting:end':
+          return { ...state, resting: state.resting.filter((r) => !(r.conversationId === ev.conversationId && r.agentId === ev.agentId)) }
         default:
           return state
       }

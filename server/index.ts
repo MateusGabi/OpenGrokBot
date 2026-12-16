@@ -84,7 +84,7 @@ function publicTeam(t: Team): Team {
 }
 
 function state(): AppState {
-  return { team: publicTeam(team), conversations: store.list(), busy: orchestrator.busyIds(), usage: summarizeUsage(store.list()), account: account.get(), routines: routines.list(), approvals: approvals.list() }
+  return { team: publicTeam(team), conversations: store.list(), busy: orchestrator.busyIds(), usage: summarizeUsage(store.list()), account: account.get(), routines: routines.list(), approvals: approvals.list(), resting: orchestrator.restingStates() }
 }
 
 /** Validate a whole new team, persist it, reseed conversations, and broadcast. */

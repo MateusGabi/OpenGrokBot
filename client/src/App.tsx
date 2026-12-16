@@ -214,6 +214,7 @@ export function App() {
           team={team}
           conversation={conversation}
           typing={state.typing.get(conversation.id) ?? new Set()}
+          resting={state.resting.filter((r) => r.conversationId === conversation.id)}
           usage={state.usage}
           approvals={state.approvals}
           jumpTo={jumpTo}
