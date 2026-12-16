@@ -110,6 +110,12 @@ export function parseProvider(raw: unknown, label = 'provider'): ProviderDef {
   if (kind === 'openai' && !def.baseUrl) fail(`${label}.baseUrl is required for an API provider`)
   const models = asStringList(r.models)
   if (models.length > 0) def.models = models
+  if (r.maxConcurrent !== undefined) {
+    if (typeof r.maxConcurrent !== 'number' || !Number.isInteger(r.maxConcurrent) || r.maxConcurrent < 1 || r.maxConcurrent > 20) {
+      fail(`${label}.maxConcurrent must be an integer from 1 to 20`)
+    }
+    def.maxConcurrent = r.maxConcurrent
+  }
   return def
 }
 

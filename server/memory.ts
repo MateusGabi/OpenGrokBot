@@ -1,7 +1,8 @@
 import { query } from '@anthropic-ai/claude-agent-sdk'
 import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
-import type { Agent, Message, Team } from '../shared/types.js'
+import { providerGate, type GateRunner } from './gate.js'
+import type { Agent, Message, ProviderDef, Team } from '../shared/types.js'
 
 const MAX_CHARS = 4000
 const MODEL = 'claude-haiku-4-5'
@@ -14,7 +15,7 @@ export class Memory {
   private readonly dir: string
   private readonly busy = new Set<string>()
 
-  constructor(dataDir: string) {
+  constructor(dataDir: string, private readonly gate: GateRunner = providerGate) {
     this.dir = path.join(dataDir, 'memory')
     mkdirSync(this.dir, { recursive: true })
   }
@@ -61,23 +62,36 @@ export class Memory {
       let out = ''
       const abort = new AbortController()
       const timer = setTimeout(() => abort.abort(), 60_000)
+      // Memory always talks to the Claude SDK, so it shares the Claude pool. It must not
+      // bypass the gate just because it does not look like a chat turn.
+      const provider: ProviderDef = team.providers.claude ?? { kind: 'claude', label: 'Claude' }
       try {
-        const q = query({
-          prompt,
-          options: {
-            model: MODEL,
-            systemPrompt: `You maintain the long-term working notes of one employee at ${team.company}. Keep only durable facts worth remembering across conversations: the boss's stable preferences and decisions, project facts (names, paths, URLs, stack), commitments this employee made, open threads they own, and lessons from mistakes. Drop chit-chat, one-off details and anything already stale. Write terse markdown bullets under short headings, at most ${MAX_CHARS} characters, in the language the notes are already in (English if empty). Output only the notes.`,
-            tools: [],
-            allowedTools: [],
-            permissionMode: 'dontAsk',
-            settingSources: [],
-            maxTurns: 1,
-            env,
-            abortController: abort,
-            cwd: team.workspace,
+        out = await this.gate.run({
+          providerId: 'claude',
+          provider,
+          reason: `memory update for ${agent.name}`,
+          signal: abort.signal,
+          run: async () => {
+            let text = ''
+            const q = query({
+              prompt,
+              options: {
+                model: MODEL,
+                systemPrompt: `You maintain the long-term working notes of one employee at ${team.company}. Keep only durable facts worth remembering across conversations: the boss's stable preferences and decisions, project facts (names, paths, URLs, stack), commitments this employee made, open threads they own, and lessons from mistakes. Drop chit-chat, one-off details and anything already stale. Write terse markdown bullets under short headings, at most ${MAX_CHARS} characters, in the language the notes are already in (English if empty). Output only the notes.`,
+                tools: [],
+                allowedTools: [],
+                permissionMode: 'dontAsk',
+                settingSources: [],
+                maxTurns: 1,
+                env,
+                abortController: abort,
+                cwd: team.workspace,
+              },
+            })
+            for await (const msg of q) if (msg.type === 'result' && msg.subtype === 'success') text = msg.result
+            return text
           },
         })
-        for await (const msg of q) if (msg.type === 'result' && msg.subtype === 'success') out = msg.result
       } finally {
         clearTimeout(timer)
       }

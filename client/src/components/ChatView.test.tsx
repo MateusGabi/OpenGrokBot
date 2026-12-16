@@ -84,6 +84,29 @@ test('the copy button appears exactly where Reply does, except on the messages t
   assert.deepEqual(actionsOf(groupOf(message({ text: '' }))), { reply: false, copy: false })
 })
 
+test('a queued message says which provider it waits for and why', () => {
+  const html = render(
+    groupOf(
+      message({
+        text: '',
+        status: 'streaming',
+        queue: {
+          providerId: 'claude',
+          providerLabel: 'Claude',
+          position: 3,
+          ahead: 2,
+          active: 3,
+          limit: 3,
+          waitingSince: 1,
+          reason: 'Claude is running 3/3 calls; 2 ahead in the queue',
+        },
+      }),
+    ),
+  )
+  assert.match(html, /waiting for Claude…/)
+  assert.match(html, /Claude is running 3\/3 calls; 2 ahead in the queue/)
+})
+
 test('the copy button is handed the message as it was written, not as it is shown', () => {
   const text = '```ts\nconst answer = 42\n```\n\n| a | b |\n|---|---|\n| 1 | 2 |'
   const uses = within(MessageGroup({ team, group: groupOf(message({ text })), onReply: () => {} }), (el) => el.type === CopyMessageButton)

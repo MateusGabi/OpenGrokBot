@@ -7,6 +7,7 @@ import type { ConversationSection } from '../../../shared/conversationSections'
 import type { Conversation, Team } from '../../../shared/types'
 import { conversationTitle } from '../people'
 import { loadCollapsedSections, saveCollapsedSections, sidebarList, useCollapsedSections } from '../sidebar'
+import { markUnread } from '../unread'
 import { SectionHeader, Sidebar } from './Sidebar'
 
 const team = {
@@ -205,6 +206,7 @@ test('the block counts add up to the chats listed', (t) => {
 
 test('unread badges and the open conversation keep their state inside the blocks', (t) => {
   installStorage(t)
+  for (const c of roster) markUnread(c.id) // a chat only counts as unread when a marker says so (MGM-268)
   const [groups, directs] = blocks(render({ activeId: 'g-ana-bo' }))
   assert.match(groups, /class="conversation is-active"/, 'the open chat stays highlighted under Groups')
   assert.doesNotMatch(groups, /class="unread"/, 'the open chat shows no unread badge')
