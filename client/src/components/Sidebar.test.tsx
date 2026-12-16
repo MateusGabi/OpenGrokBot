@@ -33,6 +33,7 @@ function renderSidebar(theme: Theme): string {
       conversations: [dm],
       activeId: 'dm-ana',
       busy: new Set<string>(),
+      working: new Map(),
       approvals: [],
       readTick: 0,
       onSelect: () => {},

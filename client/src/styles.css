@@ -484,6 +484,73 @@ textarea {
   border: 1.5px solid var(--avatar-outline);
 }
 
+/* ---------- avatars at work ---------- */
+
+/* Same box as the resting avatar: the dot and ripples are absolute, so no layout shift. */
+.avatar-working {
+  position: relative;
+}
+
+.avatar-working .work-dot {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 34%;
+  height: 34%;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.avatar-working .wave {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 1.5px solid currentColor;
+  opacity: 0;
+  transform: scale(0.34);
+  animation: ripple 1.6s ease-out infinite;
+  will-change: transform, opacity;
+}
+
+@keyframes ripple {
+  0% {
+    transform: scale(0.34);
+    opacity: 0;
+  }
+  12% {
+    opacity: 0.55;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 0;
+  }
+}
+
+/* A slot in a group cluster is only 29px wide: one wave reads as water, three as noise. */
+.avatar-working.is-cluster .wave {
+  border-width: 1.4px;
+  animation-name: ripple-cluster;
+}
+
+.avatar-working.is-cluster .work-dot {
+  width: 42%;
+  height: 42%;
+}
+
+@keyframes ripple-cluster {
+  0% {
+    transform: scale(0.42);
+    opacity: 0;
+  }
+  12% {
+    opacity: 0.5;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 0;
+  }
+}
+
 .avatar-cluster {
   position: relative;
   display: inline-block;
@@ -1089,5 +1156,10 @@ textarea {
   .conversation,
   .section-chevron {
     transition: none;
+  }
+
+  /* The dot stays as the working cue; the lake stays still. */
+  .avatar-working .wave {
+    display: none;
   }
 }

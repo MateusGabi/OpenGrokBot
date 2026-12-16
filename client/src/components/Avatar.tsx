@@ -6,6 +6,12 @@ import type { Person } from '../people'
 interface AvatarProps {
   person: Person
   size?: number
+  /** The employee is executing: a dot in their color with ripples expanding around it. */
+  working?: boolean
+  /** Inside a cluster slot: one ripple instead of three keeps overlapping avatars calm. */
+  cluster?: boolean
+  /** Seconds before the ripple loop starts, so two working slots do not pulse in lockstep. */
+  waveDelay?: number
 }
 
 const SHAPES: Record<AvatarShape, string> = {
@@ -16,10 +22,27 @@ const SHAPES: Record<AvatarShape, string> = {
   drop: 'M20 3c6 8 14 14 14 22a14 14 0 0 1-28 0C6 17 14 11 20 3z',
 }
 
-/** A friendly face in the employee's color and shape; the owner gets an initial on a gradient. */
-export function Avatar({ person, size = 36 }: AvatarProps) {
+/** A friendly face in the employee's color and shape; while working, a dot and lake ripples in the same box. */
+export function Avatar({ person, size = 36, working = false, cluster = false, waveDelay = 0 }: AvatarProps) {
   const eyesRef = useRef<SVGGElement>(null)
-  useEffect(() => registerEyes(eyesRef.current), [])
+  // The face is unmounted while working, so re-register when it comes back.
+  useEffect(() => registerEyes(eyesRef.current), [working])
+  if (working && person.kind !== 'owner') {
+    const delays = cluster ? [waveDelay] : [0, 0.53, 1.06].map((d) => d + waveDelay)
+    return (
+      <span
+        className={`avatar avatar-working${cluster ? ' is-cluster' : ''}`}
+        style={{ width: size, height: size, color: person.color }}
+        role="img"
+        aria-label={`${person.name} — trabalhando`}
+      >
+        {delays.map((delay, i) => (
+          <span key={i} className="wave" aria-hidden="true" style={{ animationDelay: `${delay}s` }} />
+        ))}
+        <span className="work-dot" aria-hidden="true" />
+      </span>
+    )
+  }
   if (person.kind === 'owner') {
     const initial = person.name.trim().charAt(0).toUpperCase() || '•'
     return (
@@ -55,22 +78,27 @@ export function Avatar({ person, size = 36 }: AvatarProps) {
 interface AvatarClusterProps {
   people: Person[]
   size?: number
+  /** Employee ids currently working, each shown as a dot in its own slot. */
+  working?: ReadonlySet<string>
 }
 
 /** Overlapping avatars like a group-chat icon: up to three faces, then "+N". */
-export function AvatarCluster({ people, size = 40 }: AvatarClusterProps) {
+export function AvatarCluster({ people, size = 40, working }: AvatarClusterProps) {
   const shown = people.slice(0, 3)
   const rest = people.length - shown.length
-  if (shown.length === 1 && shown[0]) return <Avatar person={shown[0]} size={size} />
+  const workingHere = shown.filter((p) => working?.has(p.id))
+  if (shown.length === 1 && shown[0]) return <Avatar person={shown[0]} size={size} working={workingHere.length === 1} />
   const small = Math.round(size * 0.72)
   const step = Math.round(size * 0.3)
   const width = small + step * (shown.length - 1)
+  const waveSlot = new Map(workingHere.map((p, i) => [p.id, i]))
+  const label = workingHere.length > 0 ? `${shown.map((p) => p.name).join(', ')} — ${workingHere.map((p) => p.name).join(' e ')} trabalhando` : undefined
   return (
     <span className="avatar-cluster-wrap">
-      <span className="avatar-cluster" style={{ width, height: size }}>
+      <span className="avatar-cluster" style={{ width, height: size }} {...(label ? { role: 'img', 'aria-label': label } : {})}>
         {shown.map((p, i) => (
           <span key={p.id} className="avatar-cluster-item" style={{ left: i * step, zIndex: shown.length - i }}>
-            <Avatar person={p} size={small} />
+            <Avatar person={p} size={small} working={working?.has(p.id)} cluster waveDelay={(waveSlot.get(p.id) ?? 0) * 0.53} />
           </span>
         ))}
       </span>

@@ -198,6 +198,7 @@ export function App() {
         conversations={state.conversations}
         activeId={conversation.id}
         busy={state.busy}
+        working={state.typing}
         approvals={state.approvals}
         readTick={readTick}
         onSelect={setActiveId}
