@@ -182,6 +182,8 @@ export interface Message {
   usage?: MessageUsage
   attachments?: Attachment[]
   replyTo?: { messageId: string; authorId: string; excerpt: string }
+  /** A rest announcement for a transient failure, not a turn outcome (MGM-273). */
+  resting?: boolean
 }
 
 export type ConversationKind = 'group' | 'dm'
@@ -199,6 +201,17 @@ export interface Conversation {
   pinned?: boolean
   hidden?: boolean
   createdAt?: number
+}
+
+/** A turn that failed transiently and is waiting before retrying (MGM-273). */
+export interface RestingState {
+  conversationId: string
+  agentId: string
+  /** When the agent wakes up and retries (epoch ms). */
+  until: number
+  /** 1-based break cycle, capped at maxCycles. */
+  cycle: number
+  maxCycles: number
 }
 
 export interface UsageTotals {
@@ -253,6 +266,8 @@ export interface AppState {
   account: AccountStatus
   routines: Routine[]
   approvals: ApprovalRequest[]
+  /** Employees currently resting before an automatic retry. */
+  resting: RestingState[]
 }
 
 export type ServerEvent =
@@ -269,6 +284,8 @@ export type ServerEvent =
   | { type: 'approval:request'; request: ApprovalRequest }
   | { type: 'approval:resolved'; id: string; allowed: boolean }
   | { type: 'routines'; routines: Routine[] }
+  | { type: 'resting'; resting: RestingState }
+  | { type: 'resting:end'; conversationId: string; agentId: string }
 
 export interface VersionInfo {
   current: string

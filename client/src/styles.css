@@ -864,6 +864,23 @@ textarea {
   white-space: nowrap;
 }
 
+.bubble-resting {
+  display: inline-flex;
+  gap: 8px;
+  align-items: baseline;
+  border: 1px dashed var(--border-strong);
+  background: transparent;
+  color: var(--text-muted);
+  font-style: italic;
+}
+
+.resting-cycle {
+  font-family: var(--mono);
+  font-size: 11px;
+  font-style: normal;
+  opacity: 0.8;
+}
+
 .bubble-typing {
   display: inline-flex;
   gap: 5px;
