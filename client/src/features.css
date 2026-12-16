@@ -222,8 +222,10 @@
   margin-inline-end: 6px;
 }
 
+/* Wraps, so that a notice that does not fit goes under the actions instead of past them. */
 .message-meta {
   display: flex;
+  flex-wrap: wrap;
   gap: 10px;
   align-items: center;
 }
@@ -231,6 +233,70 @@
 .message-meta .link {
   margin: 0;
   opacity: 0.9;
+}
+
+/* The copy button's target reaches below its own row. A bar that has one is layered above
+   the message that follows, so the whole target stays clickable. */
+.message-meta:has(.message-action) {
+  position: relative;
+  z-index: 1;
+}
+
+/* Copy: an icon right after Reply. The button itself is the 44x44 touch target. Its negative
+   margins keep that target from changing the layout: 44px minus the 16px above and below
+   leaves a 12px box, shorter than the bar's line of 12px text, so the bar keeps its height
+   and Reply does not move. The target overflows the bar, which is fine because it is revealed
+   by hovering or focusing the message. */
+.message-action {
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin: -16px -10px;
+  color: var(--text-muted);
+  user-select: none;
+}
+
+/* Only the square around the icon lights up, so hover and focus stay inside the action bar. */
+.message-action-icon {
+  width: 24px;
+  height: 24px;
+  padding: 4px;
+  border-radius: 7px;
+  transition: background 0.15s, color 0.15s;
+}
+
+@media (hover: hover) {
+  .message-action:hover .message-action-icon {
+    background: var(--bg-active);
+    color: var(--text);
+  }
+}
+
+.message-action.is-copied .message-action-icon {
+  color: var(--success);
+}
+
+.message-action:focus-visible {
+  outline: none;
+}
+
+.message-action:focus-visible .message-action-icon {
+  outline: 2px solid var(--accent-text);
+  outline-offset: 2px;
+}
+
+/* What the last copy attempt did. It stays in the page for screen readers; a refusal is also
+   shown, after the actions, so Reply keeps its place. The message itself stays selectable, so
+   the text can still be copied by hand. */
+.message-copy-status.is-denied {
+  padding: 0 6px;
+  border-radius: 6px;
+  background: var(--danger-soft);
+  color: var(--danger-text);
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 
 .is-highlight .bubble {

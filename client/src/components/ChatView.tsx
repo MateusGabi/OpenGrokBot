@@ -4,6 +4,7 @@ import { formatCost, formatDuration, formatTokens, modelLabel } from '../format'
 import { conversationAvatars, conversationTitle, personFor, type Person } from '../people'
 import { ApprovalCard } from './Approval'
 import { Avatar, AvatarCluster } from './Avatar'
+import { CopyMessageButton } from './CopyMessageButton'
 import type { ReplyTarget } from './Composer'
 import { AttachmentList, attachmentFromPath, producedFiles } from './Preview'
 import { RichText } from './RichText'
@@ -196,7 +197,7 @@ export function ChatView({ team, conversation, typing, usage, approvals, jumpTo,
   )
 }
 
-function MessageGroup({ team, group, onReply }: { team: Team; group: Group; onReply: (t: ReplyTarget) => void }) {
+export function MessageGroup({ team, group, onReply }: { team: Team; group: Group; onReply: (t: ReplyTarget) => void }) {
   const person = personOf(team, group.authorId)
   const mine = person.kind === 'owner'
   const isRoutine = group.authorId === 'routine'
@@ -242,9 +243,13 @@ function MessageGroup({ team, group, onReply }: { team: Team; group: Group; onRe
                   </span>
                 )}
                 {m.status === 'done' && m.text && (
-                  <button type="button" className="link" onClick={() => onReply({ messageId: m.id, authorId: m.authorId, excerpt: m.text.replace(/\s+/g, ' ').slice(0, 120) })}>
-                    Reply
-                  </button>
+                  <>
+                    <button type="button" className="link" onClick={() => onReply({ messageId: m.id, authorId: m.authorId, excerpt: m.text.replace(/\s+/g, ' ').slice(0, 120) })}>
+                      Reply
+                    </button>
+                    {/* Employees' answers are the ones worth carrying elsewhere; the user's own messages keep Reply only. */}
+                    {!mine && <CopyMessageButton text={m.text} />}
+                  </>
                 )}
               </div>
             </div>
