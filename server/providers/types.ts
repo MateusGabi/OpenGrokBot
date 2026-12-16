@@ -1,5 +1,5 @@
 import type { RateLimitReport } from '../account.js'
-import type { Agent, Conversation, MessageUsage, ProviderDef, Team } from '../../shared/types.js'
+import type { Agent, Conversation, MessageUsage, ProviderDef, ProviderQueueState, Team } from '../../shared/types.js'
 
 export interface TurnHandlers {
   onDelta: (text: string) => void
@@ -9,6 +9,8 @@ export interface TurnHandlers {
   onRateLimit?: (info: RateLimitReport) => void
   /** Ask the owner whether a tool call may run. Absent = everything allowed. */
   onToolPermission?: (tool: string, input: Record<string, unknown>) => Promise<boolean>
+  /** Waiting for a provider slot; null once the call gets one. */
+  onQueue?: (state: ProviderQueueState | null) => void
 }
 
 export interface TurnResult {
@@ -30,6 +32,8 @@ export interface RunTurnParams {
   note?: string
   /** The employee's long-term notes, injected into the system prompt. */
   notes?: string
+  /** Last-moment check before a provider slot is used (e.g. a newer message arrived). */
+  shouldRun?: () => boolean
 }
 
 export type ProviderRunner = (params: RunTurnParams) => Promise<TurnResult>

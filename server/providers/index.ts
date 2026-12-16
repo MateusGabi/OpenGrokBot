@@ -5,6 +5,7 @@ import { runGeminiTurn } from "./gemini.js";
 import { listOpenAiModels, runOpenAiTurn } from "./openai.js";
 import { runOpencodeTurn } from "./opencode.js";
 import { probeCopilotStatus, runCopilotTurn } from "./copilot.js";
+import { classifyProviderError, GateCancelledError, GateCongestionError, providerGate } from "../gate.js";
 import type { ProviderRunner, RunTurnParams, TurnResult } from "./types.js";
 import type {
   ProviderDef,
@@ -27,10 +28,28 @@ export function providerKeepsSession(kind: ProviderKind): boolean {
   return kind === "claude" || kind === "codex" || kind === "copilot" || kind === "opencode";
 }
 
-export function runProviderTurn(params: RunTurnParams): Promise<TurnResult> {
+export async function runProviderTurn(params: RunTurnParams): Promise<TurnResult> {
   const runner = RUNNERS[params.provider.kind];
-  if (!runner) return Promise.resolve({ text: '', error: 'GitHub Copilot CLI support is not implemented yet.' });
-  return runner(params);
+  if (!runner) return { text: '', error: 'GitHub Copilot CLI support is not implemented yet.' };
+  try {
+    return await providerGate.run({
+      providerId: params.agent.provider,
+      provider: params.provider,
+      conversationId: params.conversation.id,
+      reason: `${params.agent.name} replying in ${params.conversation.name}`,
+      signal: params.signal,
+      ...(params.shouldRun ? { shouldRun: params.shouldRun } : {}),
+      ...(params.handlers.onQueue ? { onQueued: params.handlers.onQueue } : {}),
+      ...(params.handlers.onQueue ? { onStart: () => params.handlers.onQueue?.(null) } : {}),
+      classify: (result) =>
+        result.error ? classifyProviderError(result.error) : undefined,
+      run: () => runner(params),
+    });
+  } catch (err) {
+    if (err instanceof GateCancelledError) return { text: '' };
+    if (err instanceof GateCongestionError) return { text: '', error: err.message };
+    throw err;
+  }
 }
 
 const statusCache = new Map<string, { at: number; value: ProviderStatus }>();
@@ -144,12 +163,12 @@ export async function providerStatuses(
     const key = `${id}:${def.kind}:${def.baseUrl ?? ""}:${def.apiKey ? "key" : "nokey"}`;
     const cached = statusCache.get(key);
     if (!force && cached && Date.now() - cached.at < 60_000) {
-      out.push(cached.value);
+      out.push({ ...cached.value, load: providerGate.status(id, def) });
       continue;
     }
     const value = await probe(id, def);
     statusCache.set(key, { at: Date.now(), value });
-    out.push(value);
+    out.push({ ...value, load: providerGate.status(id, def) });
   }
   return out;
 }

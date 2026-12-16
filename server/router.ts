@@ -1,6 +1,7 @@
 import { query } from '@anthropic-ai/claude-agent-sdk'
+import { providerGate } from './gate.js'
 import { capability } from './prompt.js'
-import type { Agent, Conversation, Team } from '../shared/types.js'
+import type { Agent, Conversation, ProviderDef, Team } from '../shared/types.js'
 
 export type RouteMode = 'build' | 'answer' | 'discuss'
 
@@ -77,25 +78,36 @@ export async function routeSpeakers(team: Team, conversation: Conversation, user
   for (const [k, v] of Object.entries(process.env)) if (v !== undefined && k !== 'ANTHROPIC_API_KEY' && k !== 'ANTHROPIC_AUTH_TOKEN') env[k] = v
 
   let text = ''
+  const provider: ProviderDef = team.providers.claude ?? { kind: 'claude', label: 'Claude' }
   try {
-    const q = query({
-      prompt: `Recent messages:\n${context(team, conversation)}\n\nLatest message from the boss:\n${userText}\n\nJSON:`,
-      options: {
-        model: ROUTER_MODEL,
-        systemPrompt: systemPrompt(team, members),
-        tools: [],
-        allowedTools: [],
-        permissionMode: 'dontAsk',
-        settingSources: [],
-        maxTurns: 1,
-        env,
-        abortController: abort,
-        cwd: team.workspace,
+    text = await providerGate.run({
+      providerId: 'claude',
+      provider,
+      reason: 'routing an owner message',
+      signal: abort.signal,
+      run: async () => {
+        let out = ''
+        const q = query({
+          prompt: `Recent messages:\n${context(team, conversation)}\n\nLatest message from the boss:\n${userText}\n\nJSON:`,
+          options: {
+            model: ROUTER_MODEL,
+            systemPrompt: systemPrompt(team, members),
+            tools: [],
+            allowedTools: [],
+            permissionMode: 'dontAsk',
+            settingSources: [],
+            maxTurns: 1,
+            env,
+            abortController: abort,
+            cwd: team.workspace,
+          },
+        })
+        for await (const msg of q) {
+          if (msg.type === 'result' && msg.subtype === 'success') out = msg.result
+        }
+        return out
       },
     })
-    for await (const msg of q) {
-      if (msg.type === 'result' && msg.subtype === 'success') text = msg.result
-    }
   } catch {
     return fallback
   } finally {

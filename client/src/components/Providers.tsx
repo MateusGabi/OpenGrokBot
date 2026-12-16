@@ -3,10 +3,25 @@ import { API_PRESETS, PROVIDER_KINDS } from "../../../shared/catalog";
 import type {
   ProviderDef,
   ProviderKind,
+  ProviderLoad,
   ProviderStatus,
   Team,
 } from "../../../shared/types";
 import { deleteProvider, providerStatuses, putProvider } from "../api";
+
+const DEFAULT_CONCURRENT = 3;
+
+function loadHint(def: ProviderDef, load?: ProviderLoad): string {
+  const limit = load?.limit ?? def.maxConcurrent ?? DEFAULT_CONCURRENT;
+  const active = load?.active ?? 0;
+  const queued = load?.queued ?? 0;
+  const parts = [
+    `${active}/${limit} call${limit === 1 ? "" : "s"} running`,
+    queued > 0 ? `${queued} waiting` : "",
+    load?.backoffUntil ? "short cooldown after a transient error" : "",
+  ];
+  return parts.filter(Boolean).join(" · ");
+}
 
 interface ProvidersProps {
   team: Team;
@@ -100,6 +115,7 @@ export function Providers({ team }: ProvidersProps) {
                   {p.apiKey && <span className="badge">API key</span>}
                 </div>
                 <div className="row-hint">{st ? st.detail : kind?.hint}</div>
+                <div className="row-hint">{loadHint(p, st?.load)}</div>
                 <div className="row-hint">
                   {users.length
                     ? `Used by ${users.join(", ")}`
@@ -123,7 +139,7 @@ export function Providers({ team }: ProvidersProps) {
                   className="btn"
                   onClick={() => setEditing(id)}
                 >
-                  {p.apiKey ? "Edit key" : "Add API key"}
+                  {p.apiKey ? "Edit key & limit" : "Configure"}
                 </button>
               </div>
             </div>
@@ -163,6 +179,7 @@ export function Providers({ team }: ProvidersProps) {
                     {p.kind === "opencode" ? "opencode run" : p.baseUrl} ·{" "}
                     {st ? st.detail : "checking…"}
                   </div>
+                  <div className="row-hint">{loadHint(p, st?.load)}</div>
                   <div className="row-hint">
                     {users.length
                       ? `Used by ${users.join(", ")}`
@@ -228,6 +245,9 @@ function ProviderSheet({
   const [baseUrl, setBaseUrl] = useState(existing?.baseUrl ?? "");
   const [apiKey, setApiKey] = useState(existing?.apiKey ?? "");
   const [models, setModels] = useState((existing?.models ?? []).join(", "));
+  const [maxConcurrent, setMaxConcurrent] = useState(
+    String(existing?.maxConcurrent ?? DEFAULT_CONCURRENT),
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const cliProvider = kind === "opencode";
@@ -247,13 +267,25 @@ function ProviderSheet({
     setBusy(true);
     setError(null);
     try {
+      const concurrent = Number(maxConcurrent);
+      if (!Number.isInteger(concurrent) || concurrent < 1 || concurrent > 20)
+        throw new Error(
+          "Simultaneous calls must be a whole number from 1 to 20",
+        );
       const def: Partial<ProviderDef> = builtIn
         ? {
             apiKey: apiKey.trim() || undefined,
             label: label.trim() || existing?.label,
+            maxConcurrent: concurrent,
           }
         : cliProvider
-          ? { kind, label: label.trim() || pid, baseUrl: "", apiKey: "" }
+          ? {
+              kind,
+              label: label.trim() || pid,
+              baseUrl: "",
+              apiKey: "",
+              maxConcurrent: concurrent,
+            }
           : {
               kind,
               label: label.trim() || pid,
@@ -263,6 +295,7 @@ function ProviderSheet({
                 .split(",")
                 .map((m) => m.trim())
                 .filter(Boolean),
+              maxConcurrent: concurrent,
             };
       if (!builtIn && !/^[a-z0-9_-]+$/.test(pid))
         throw new Error("Id must be lowercase letters, digits, - or _");
@@ -422,6 +455,21 @@ function ProviderSheet({
             )}
           </>
         )}
+        <label className="field">
+          <span>Simultaneous calls</span>
+          <input
+            type="number"
+            min={1}
+            max={20}
+            step={1}
+            value={maxConcurrent}
+            onChange={(e) => setMaxConcurrent(e.target.value)}
+          />
+          <small>
+            Extra requests wait in arrival order. Default {DEFAULT_CONCURRENT};
+            each provider has its own pool.
+          </small>
+        </label>
         <div className="actions">
           {builtIn && existing?.apiKey && (
             <button

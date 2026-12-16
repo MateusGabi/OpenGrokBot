@@ -24,6 +24,11 @@ export interface ProviderDef {
   baseUrl?: string
   /** Model ids offered in the picker. Free text is always allowed. */
   models?: string[]
+  /**
+   * Max outbound calls this provider may run at once. Extra calls wait in a FIFO
+   * queue. Old team files without it use the default of 3.
+   */
+  maxConcurrent?: number
 }
 
 export interface Agent {
@@ -182,6 +187,24 @@ export interface Message {
   usage?: MessageUsage
   attachments?: Attachment[]
   replyTo?: { messageId: string; authorId: string; excerpt: string }
+  /** Present while this turn is waiting for a provider slot. */
+  queue?: ProviderQueueState
+}
+
+/** Why a turn is waiting for a provider slot, shown in the conversation. */
+export interface ProviderQueueState {
+  providerId: string
+  providerLabel: string
+  /** 1-based place in the waiting line. */
+  position: number
+  /** Items ahead of this one in the line. */
+  ahead: number
+  /** Calls currently running for this provider. */
+  active: number
+  limit: number
+  waitingSince: number
+  /** One line for the message meta (provider, load and position). */
+  reason: string
 }
 
 export type ConversationKind = 'group' | 'dm'
@@ -236,12 +259,22 @@ export interface AccountStatus {
   updatedAt?: number
 }
 
+/** Live semaphore state for one provider. */
+export interface ProviderLoad {
+  active: number
+  queued: number
+  limit: number
+  /** Set after a transient provider error; queued calls wait it out. */
+  backoffUntil?: number
+}
+
 export interface ProviderStatus {
   id: string
   kind: ProviderKind
   ok: boolean
   detail: string
   models?: string[]
+  load?: ProviderLoad
 }
 
 export interface AppState {
@@ -259,6 +292,7 @@ export type ServerEvent =
   | { type: 'message:start'; message: Message }
   | { type: 'message:delta'; conversationId: string; messageId: string; delta: string }
   | { type: 'message:activity'; conversationId: string; messageId: string; line: string }
+  | { type: 'message:queue'; conversationId: string; messageId: string; queue: ProviderQueueState | null }
   | { type: 'message:done'; message: Message }
   | { type: 'message:remove'; conversationId: string; messageId: string }
   | { type: 'typing'; conversationId: string; agentId: string; on: boolean }
