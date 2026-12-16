@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
-import { classifyProviderError, GateCancelledError, GateCongestionError, ProviderGate, type GateRunOptions, type GateRunner } from './gate.js'
+import { classifyProviderError, GateCancelledError, GateCongestionError, ProviderGate, type GateClock, type GateRunOptions, type GateRunner, type GateTimer } from './gate.js'
 import { Memory } from './memory.js'
 import { parseProvider, parseTeam } from './team.js'
 import type { ProviderDef, ProviderQueueState } from '../shared/types.js'
@@ -22,8 +22,55 @@ function deferred(): { promise: Promise<void>; resolve: () => void } {
 
 const tick = (): Promise<void> => new Promise((resolve) => setImmediate(resolve))
 
+interface FakeTimer extends GateTimer {
+  readonly id: number
+}
+
+/**
+ * A manual clock so queue timeouts and backoffs advance on demand instead of waiting
+ * on real (and unref'd) timers, which can let the test event loop resolve mid-test.
+ */
+class FakeClock implements GateClock {
+  private current = 0
+  private nextId = 1
+  private readonly timers = new Map<number, { at: number; callback: () => void }>()
+
+  now(): number {
+    return this.current
+  }
+
+  setTimeout(callback: () => void, delayMs: number): FakeTimer {
+    const id = this.nextId++
+    this.timers.set(id, { at: this.current + Math.max(0, delayMs), callback })
+    return { id, unref: () => {} }
+  }
+
+  clearTimeout(timer: GateTimer): void {
+    this.timers.delete((timer as FakeTimer).id)
+  }
+
+  /** Advance virtual time, firing due timers in order and letting promises settle between them. */
+  async advanceBy(delayMs: number): Promise<void> {
+    const target = this.current + delayMs
+    await tick()
+    for (;;) {
+      const due = [...this.timers.entries()]
+        .filter(([, timer]) => timer.at <= target)
+        .sort(([leftId, left], [rightId, right]) => left.at - right.at || leftId - rightId)[0]
+      if (!due) break
+      const [id, timer] = due
+      this.timers.delete(id)
+      this.current = Math.max(this.current, timer.at)
+      timer.callback()
+      await tick()
+    }
+    this.current = target
+    await tick()
+  }
+}
+
 test('gate runs at most the provider ceiling and drains the rest FIFO', async () => {
-  const gate = new ProviderGate({ queueTimeoutMs: 2_000 })
+  const gate = new ProviderGate({ queueTimeoutMs: 2_000, clock: new FakeClock() })
   const provider = claude(3)
   const started: number[] = []
   const releases = new Map<number, () => void>()
@@ -72,7 +119,7 @@ test('gate runs at most the provider ceiling and drains the rest FIFO', async ()
 })
 
 test('each provider has its own pool', async () => {
-  const gate = new ProviderGate({ queueTimeoutMs: 2_000 })
+  const gate = new ProviderGate({ queueTimeoutMs: 2_000, clock: new FakeClock() })
   const claudeDef = claude(1)
   const codexDef: ProviderDef = { kind: 'codex', label: 'Codex', maxConcurrent: 1 }
   const releaseClaude = deferred()
@@ -106,7 +153,7 @@ test('each provider has its own pool', async () => {
 })
 
 test('cancelling a conversation removes its queued turn before it runs', async () => {
-  const gate = new ProviderGate({ queueTimeoutMs: 2_000 })
+  const gate = new ProviderGate({ queueTimeoutMs: 2_000, clock: new FakeClock() })
   const provider = claude(1)
   const release = deferred()
   const started: string[] = []
@@ -147,7 +194,7 @@ test('cancelling a conversation removes its queued turn before it runs', async (
 })
 
 test('a queued turn that a newer message superseded never starts', async () => {
-  const gate = new ProviderGate({ queueTimeoutMs: 2_000 })
+  const gate = new ProviderGate({ queueTimeoutMs: 2_000, clock: new FakeClock() })
   const provider = claude(1)
   const release = deferred()
   let superseded = false
@@ -175,7 +222,8 @@ test('a queued turn that a newer message superseded never starts', async () => {
 })
 
 test('a queued call that exceeds the maximum wait fails with a clear congestion error', async () => {
-  const gate = new ProviderGate({ queueTimeoutMs: 5_000 })
+  const clock = new FakeClock()
+  const gate = new ProviderGate({ queueTimeoutMs: 5_000, clock })
   const provider = claude(1)
   const release = deferred()
 
@@ -191,12 +239,14 @@ test('a queued call that exceeds the maximum wait fails with a clear congestion 
     run: async () => 'should not run',
   })
 
-  await assert.rejects(queued, (err: unknown) => {
+  const congestion = assert.rejects(queued, (err: unknown) => {
     assert.ok(err instanceof GateCongestionError)
     assert.match(err.message, /Claude is congested/)
     assert.match(err.message, /no call slot freed/)
     return true
   })
+  await clock.advanceBy(20)
+  await congestion
   assert.equal(gate.status('claude', provider).queued, 0)
 
   release.resolve()
@@ -205,7 +255,8 @@ test('a queued call that exceeds the maximum wait fails with a clear congestion 
 
 test('transient failures pause the pool briefly; authentication failures do not', async () => {
   const provider = claude(1)
-  const transientGate = new ProviderGate({ queueTimeoutMs: 2_000, backoffMs: 40 })
+  const clock = new FakeClock()
+  const transientGate = new ProviderGate({ queueTimeoutMs: 2_000, backoffMs: 40, clock })
   const classify = (value: { error?: string }): 'transient' | 'auth' | undefined => classifyProviderError(value.error)
 
   await transientGate.run({
@@ -214,7 +265,7 @@ test('transient failures pause the pool briefly; authentication failures do not'
     classify,
     run: async () => ({ error: '429 Too Many Requests' }),
   })
-  assert.ok((transientGate.status('claude', provider).backoffUntil ?? 0) > Date.now())
+  assert.ok((transientGate.status('claude', provider).backoffUntil ?? 0) > clock.now())
 
   const started: string[] = []
   const next = transientGate.run({
@@ -226,11 +277,11 @@ test('transient failures pause the pool briefly; authentication failures do not'
   })
   await tick()
   assert.deepEqual(started, [], 'the next call waits out the short backoff')
-  await new Promise((resolve) => setTimeout(resolve, 80))
+  await clock.advanceBy(40)
   await next
   assert.deepEqual(started, ['after-transient'])
 
-  const authGate = new ProviderGate({ queueTimeoutMs: 2_000, backoffMs: 1_000 })
+  const authGate = new ProviderGate({ queueTimeoutMs: 2_000, backoffMs: 1_000, clock: new FakeClock() })
   await authGate.run({
     providerId: 'claude',
     provider,

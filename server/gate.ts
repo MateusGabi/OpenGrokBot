@@ -72,16 +72,36 @@ export interface GateRunner {
   run<T>(options: GateRunOptions<T>): Promise<T>
 }
 
+/** Handle returned by a gate clock. Production timers can unref the event loop. */
+export interface GateTimer {
+  unref?: () => void
+}
+
+/** Injectable time source so a test can advance queue and backoff time without waiting. */
+export interface GateClock {
+  now(): number
+  setTimeout(callback: () => void, delayMs: number): GateTimer
+  clearTimeout(timer: GateTimer): void
+}
+
+const systemClock: GateClock = {
+  now: () => Date.now(),
+  setTimeout: (callback, delayMs) => setTimeout(callback, delayMs),
+  clearTimeout: (timer) => clearTimeout(timer as NodeJS.Timeout),
+}
+
 export interface ProviderGateOptions {
   queueTimeoutMs?: number
   backoffMs?: number
+  /** Defaults to Date.now and the Node timers; tests pass a manual clock. */
+  clock?: GateClock
 }
 
 interface Waiter {
   conversationId?: string
   enqueuedAt: number
   reason?: string
-  timer?: NodeJS.Timeout
+  timer?: GateTimer
   detach?: () => void
   run: () => Promise<unknown>
   resolve: (value: unknown) => void
@@ -99,7 +119,7 @@ interface Lane {
   active: number
   queue: Waiter[]
   backoffUntil: number
-  backoffTimer?: NodeJS.Timeout
+  backoffTimer?: GateTimer
 }
 
 /**
@@ -111,10 +131,12 @@ export class ProviderGate implements GateRunner {
   private readonly lanes = new Map<string, Lane>()
   private readonly queueTimeoutMs: number
   private readonly backoffMs: number
+  private readonly clock: GateClock
 
   constructor(options: ProviderGateOptions = {}) {
     this.queueTimeoutMs = options.queueTimeoutMs ?? DEFAULT_QUEUE_TIMEOUT_MS
     this.backoffMs = options.backoffMs ?? DEFAULT_BACKOFF_MS
+    this.clock = options.clock ?? systemClock
   }
 
   run<T>(options: GateRunOptions<T>): Promise<T> {
@@ -130,7 +152,7 @@ export class ProviderGate implements GateRunner {
 
     return new Promise<T>((resolve, reject) => {
       const waiter: Waiter = {
-        enqueuedAt: Date.now(),
+        enqueuedAt: this.clock.now(),
         run: options.run as () => Promise<unknown>,
         resolve: (value) => resolve(value as T),
         reject,
@@ -150,10 +172,10 @@ export class ProviderGate implements GateRunner {
       }
 
       lane.queue.push(waiter)
-      const timer = setTimeout(() => {
+      const timer = this.clock.setTimeout(() => {
         this.cancelWaiter(lane, waiter, new GateCongestionError(this.congestionMessage(lane, waiter, timeoutMs)))
       }, timeoutMs)
-      timer.unref()
+      timer.unref?.()
       waiter.timer = timer
 
       // Pump first: a call that gets a free slot should not flash as queued.
@@ -169,7 +191,7 @@ export class ProviderGate implements GateRunner {
       queued: lane?.queue.length ?? 0,
       limit: limitOf(provider),
     }
-    if (lane && lane.backoffUntil > Date.now()) load.backoffUntil = lane.backoffUntil
+    if (lane && lane.backoffUntil > this.clock.now()) load.backoffUntil = lane.backoffUntil
     return load
   }
 
@@ -209,7 +231,7 @@ export class ProviderGate implements GateRunner {
 
   private pump(lane: Lane): void {
     while (lane.queue.length > 0 && lane.active < lane.limit) {
-      if (lane.backoffUntil > Date.now()) {
+      if (lane.backoffUntil > this.clock.now()) {
         this.scheduleBackoff(lane)
         break
       }
@@ -269,7 +291,7 @@ export class ProviderGate implements GateRunner {
 
   private dispose(waiter: Waiter): void {
     if (waiter.timer) {
-      clearTimeout(waiter.timer)
+      this.clock.clearTimeout(waiter.timer)
       waiter.timer = undefined
     }
     waiter.detach?.()
@@ -298,18 +320,18 @@ export class ProviderGate implements GateRunner {
 
   private applyBackoff(lane: Lane): void {
     if (this.backoffMs <= 0) return
-    lane.backoffUntil = Math.max(lane.backoffUntil, Date.now() + this.backoffMs)
+    lane.backoffUntil = Math.max(lane.backoffUntil, this.clock.now() + this.backoffMs)
     this.scheduleBackoff(lane)
   }
 
   private scheduleBackoff(lane: Lane): void {
-    if (lane.backoffTimer) clearTimeout(lane.backoffTimer)
-    const delay = Math.max(0, lane.backoffUntil - Date.now())
-    lane.backoffTimer = setTimeout(() => {
+    if (lane.backoffTimer) this.clock.clearTimeout(lane.backoffTimer)
+    const delay = Math.max(0, lane.backoffUntil - this.clock.now())
+    lane.backoffTimer = this.clock.setTimeout(() => {
       lane.backoffTimer = undefined
       this.pump(lane)
     }, delay)
-    lane.backoffTimer.unref()
+    lane.backoffTimer.unref?.()
   }
 
   private congestionMessage(lane: Lane, waiter: Waiter, timeoutMs: number): string {
