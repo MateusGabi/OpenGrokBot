@@ -4,12 +4,13 @@ import { providerKeepsSession, runAgentTurn } from './agent.js'
 import { reviewByRules, type Approvals } from './approvals.js'
 import { emit } from './events.js'
 import { collectAttachments } from './files.js'
+import { providerGate } from './gate.js'
 import type { Memory } from './memory.js'
 import { findMentions } from './mentions.js'
 import { routeSpeakers, type RouteMode } from './router.js'
 import type { Store } from './store.js'
 import { summarizeUsage } from './usage.js'
-import type { Agent, Attachment, Conversation, Message, ProviderDef, Routine, Team } from '../shared/types.js'
+import type { Agent, Attachment, Conversation, Message, ProviderDef, ProviderQueueState, Routine, Team } from '../shared/types.js'
 
 interface RoundState {
   running: boolean
@@ -96,8 +97,12 @@ export class Orchestrator {
 
     const state = this.state(conversationId)
     const job = { message, ...(opts.forced ? { forced: opts.forced } : {}), ...(opts.note ? { note: opts.note } : {}) }
-    if (state.running) state.pending.push(job)
-    else void this.runRound(conversationId, job)
+    if (state.running) {
+      // The newer message wins: whatever is still waiting for a provider slot for the
+      // old round is dropped before it can run. The call already in flight finishes.
+      providerGate.cancelConversation(conversationId, 'A newer owner message arrived before this turn could start.')
+      state.pending.push(job)
+    } else void this.runRound(conversationId, job)
     return message
   }
 
@@ -123,6 +128,8 @@ export class Orchestrator {
     const state = this.rounds.get(conversationId)
     if (!state) return
     state.pending = []
+    // Queued turns never reach the provider; the AbortSignal stops the one already running.
+    providerGate.cancelConversation(conversationId, 'The owner stopped this round.')
     state.abort?.abort()
   }
 
@@ -284,6 +291,22 @@ export class Orchestrator {
       emit({ type: 'message:start', message })
     }
 
+    /** Keep the bubble's meta line in sync with the provider queue. */
+    const setQueue = (queue: ProviderQueueState | null): void => {
+      if (queue) {
+        message.queue = queue
+        start()
+        this.store.updateMessage(conversationId, message.id, { queue })
+        emit({ type: 'message:queue', conversationId, messageId: message.id, queue })
+        return
+      }
+      if (!message.queue) return
+      delete message.queue
+      if (!started) return
+      this.store.updateMessage(conversationId, message.id, { queue: undefined })
+      emit({ type: 'message:queue', conversationId, messageId: message.id, queue: null })
+    }
+
     // Sessions are per provider kind: switching an employee to another provider starts fresh.
     const sessionKey = `${agent.id}@${provider.kind}`
     const sessionId = providerKeepsSession(provider.kind) ? conversation.sessions[sessionKey] : undefined
@@ -298,7 +321,9 @@ export class Orchestrator {
       signal,
       notes,
       ...(note ? { note } : {}),
+      shouldRun: () => this.state(conversationId).pending.length === 0,
       handlers: {
+        onQueue: setQueue,
         onDelta: (delta) => {
           start()
           message.text += delta
@@ -346,6 +371,7 @@ export class Orchestrator {
     const usagePatch = result.usage ? { usage: result.usage } : {}
 
     if (result.error) {
+      setQueue(null)
       start()
       const text = message.text.trim().length > 0 ? message.text : `⚠️ ${result.error}`
       const done = this.store.updateMessage(conversationId, message.id, { text, status: 'error', ...usagePatch }) ?? { ...message, text, status: 'error' as const }

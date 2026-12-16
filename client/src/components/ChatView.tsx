@@ -232,10 +232,11 @@ export function MessageGroup({ team, group, onReply }: { team: Team; group: Grou
                     ))}
                   </div>
                 )}
-                {m.text.length > 0 ? <RichText text={m.text} team={team} /> : m.status === 'streaming' ? <span className="working">working…</span> : null}
+                {m.text.length > 0 ? <RichText text={m.text} team={team} /> : m.status === 'streaming' ? <span className="working">{m.queue ? `waiting for ${m.queue.providerLabel}…` : 'working…'}</span> : null}
               </div>
               {shared.length > 0 && <AttachmentList items={shared} team={team} />}
               <div className="message-meta">
+                {m.queue && <span className="message-queue">{m.queue.reason}</span>}
                 {m.usage && (
                   <span>
                     {modelLabel(m.usage.model)} · {formatTokens(m.usage.inputTokens + m.usage.cacheReadTokens + m.usage.cacheCreationTokens)} in · {formatTokens(m.usage.outputTokens)} out · {formatCost(m.usage.costUsd)} · {formatDuration(m.usage.durationMs)}

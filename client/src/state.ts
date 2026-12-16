@@ -74,6 +74,16 @@ export function reducer(state: UiState, action: Action): UiState {
             ...c,
             messages: c.messages.map((m) => (m.id === ev.messageId ? { ...m, activity: [...(m.activity ?? []), ev.line] } : m)),
           }))
+        case 'message:queue':
+          return patchConversation(state, ev.conversationId, (c) => ({
+            ...c,
+            messages: c.messages.map((m) => {
+              if (m.id !== ev.messageId) return m
+              if (ev.queue) return { ...m, queue: ev.queue }
+              const { queue: _queue, ...rest } = m
+              return rest
+            }),
+          }))
         case 'message:remove':
           return patchConversation(state, ev.conversationId, (c) => ({ ...c, messages: c.messages.filter((m) => m.id !== ev.messageId) }))
         case 'typing': {
