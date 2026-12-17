@@ -69,18 +69,27 @@
   max-width: 100%;
 }
 
+/* The panel grows by interpolating a grid track, never `width`: the track's items keep
+   their natural size (no stretched text) and `contain` isolates the panel's own layout
+   while the track moves. */
 .preview {
-  width: 320px;
+  display: grid;
+  grid-template-columns: minmax(0, 320px);
   max-width: 100%;
   background: var(--bg-elevated);
   border: 1px solid var(--border);
   border-radius: 14px;
   overflow: hidden;
-  transition: width 0.2s;
+  contain: layout paint;
+  transition: grid-template-columns 0.25s ease;
+}
+
+.preview > * {
+  min-width: 0;
 }
 
 .preview.is-expanded {
-  width: 760px;
+  grid-template-columns: minmax(0, 760px);
 }
 
 .preview-body {
@@ -484,18 +493,27 @@ label.btn input {
   justify-content: flex-end;
 }
 
+/* Expanding animates a grid track instead of `width`: the card's text/media keep their
+   natural size (no stretched content) and `contain` isolates the card's own layout while
+   the track moves. */
 .file-card {
-  width: 340px;
+  display: grid;
+  grid-template-columns: minmax(0, 340px);
   max-width: 100%;
   background: var(--bg-elevated);
   border: 1px solid var(--border);
   border-radius: 14px;
   overflow: hidden;
-  transition: width 0.2s;
+  contain: layout paint;
+  transition: grid-template-columns 0.25s ease;
+}
+
+.file-card > * {
+  min-width: 0;
 }
 
 .file-card.is-expanded {
-  width: 760px;
+  grid-template-columns: minmax(0, 760px);
 }
 
 .file-card.is-office,
@@ -503,6 +521,7 @@ label.btn input {
 .file-card.is-audio {
   width: auto;
   min-width: 260px;
+  grid-template-columns: auto;
 }
 
 .file-body {
