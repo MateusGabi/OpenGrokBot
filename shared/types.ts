@@ -226,6 +226,33 @@ export interface Conversation {
   createdAt?: number
 }
 
+/** Where an employee turn is in its short life, as the tasks panel shows it (MGM-280). */
+export type TaskStatus = 'queued' | 'running' | 'done' | 'error'
+
+/**
+ * One employee turn seen from the outside: what is being done, by whom, how far along
+ * it is. It is a progress view, not a copy of the conversation, so it never carries the
+ * answer's body — only a one-line summary (MGM-280).
+ */
+export interface BackgroundTask {
+  id: string
+  conversationId: string
+  agentId: string
+  /** Short line about the activity, taken from the request that started the turn. */
+  title: string
+  status: TaskStatus
+  /** Epoch ms when the turn was accepted, including any wait for a provider slot. */
+  startedAt: number
+  /** Epoch ms when the turn reached done or error. */
+  finishedAt?: number
+  /** One-line progress note: the last step while running, or a short outcome. */
+  detail: string
+  /** Present while the turn waits for a provider slot (MGM-274). */
+  queue?: ProviderQueueState
+  /** Final reply message id, so the panel can open the conversation at the answer. */
+  messageId?: string
+}
+
 /** A turn that failed transiently and is waiting before retrying (MGM-273). */
 export interface RestingState {
   conversationId: string
@@ -301,6 +328,8 @@ export interface AppState {
   approvals: ApprovalRequest[]
   /** Employees currently resting before an automatic retry. */
   resting: RestingState[]
+  /** Turns running or finished in this session, as the tasks panel shows them (MGM-280). */
+  tasks: BackgroundTask[]
 }
 
 export type ServerEvent =
@@ -320,6 +349,8 @@ export type ServerEvent =
   | { type: 'routines'; routines: Routine[] }
   | { type: 'resting'; resting: RestingState }
   | { type: 'resting:end'; conversationId: string; agentId: string }
+  | { type: 'task:update'; task: BackgroundTask }
+  | { type: 'tasks:remove'; ids: string[] }
 
 export interface VersionInfo {
   current: string

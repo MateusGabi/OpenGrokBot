@@ -774,3 +774,110 @@ label.btn input {
 .offices-blank { text-align: center; color: var(--text-muted); }
 .offices-status { max-width: 620px; margin: 0 auto; padding: 0 40px 20px; color: var(--danger-text); font-size: 12px; }
 
+
+/* ---------- MGM-280: tasks in progress in the right panel ---------- */
+
+.tasks {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+.task-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.task {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-elevated);
+}
+
+.task-title {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.task-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-muted);
+  font-size: 11.5px;
+}
+
+.task-agent {
+  font-weight: 600;
+}
+
+.task-status {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.task-status.is-queued {
+  color: var(--warning);
+}
+
+.task-status.is-running {
+  color: var(--accent-text);
+}
+
+.task-status.is-done {
+  color: var(--success);
+}
+
+.task-status.is-error {
+  color: var(--danger-text);
+}
+
+.task-time {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.task-detail {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.task-open {
+  align-self: flex-start;
+  padding: 2px 0;
+  color: var(--accent);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.task-open:hover,
+.task-open:focus-visible {
+  text-decoration: underline;
+}
+
+.task.is-error {
+  border-color: var(--danger-border-soft);
+}
+
+.task.is-error .task-detail {
+  color: var(--danger-text);
+}

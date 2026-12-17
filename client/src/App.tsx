@@ -217,9 +217,17 @@ export function App() {
           resting={state.resting.filter((r) => r.conversationId === conversation.id)}
           usage={state.usage}
           approvals={state.approvals}
+          tasks={state.tasks}
           jumpTo={jumpTo}
           onEditAgent={(id) => setProfile(id)}
           onReply={setReplyTo}
+          onOpenTask={(task) => {
+            setActiveId(task.conversationId)
+            if (task.messageId) {
+              setJumpTo(task.messageId)
+              setTimeout(() => setJumpTo(task.messageId ?? null), 50)
+            }
+          }}
           profileOpen={profile !== undefined}
         />
         <Composer
