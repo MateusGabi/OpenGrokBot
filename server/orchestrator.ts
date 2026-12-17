@@ -8,6 +8,8 @@ import { providerGate } from './gate.js'
 import type { Memory } from './memory.js'
 import { findMentions } from './mentions.js'
 import { routeSpeakers, type RouteMode } from './router.js'
+import { detectRoutineOpportunity } from './routineDetector.js'
+import type { RoutineSuggestionInput } from './routines.js'
 import { isTransientTurnError } from './resilience.js'
 import type { Store } from './store.js'
 import { summarizeUsage } from './usage.js'
@@ -31,6 +33,12 @@ export interface OrchestratorOptions {
   runTurn?: typeof runAgentTurn
   /** Test seam for the break lengths. Defaults to 30 s, 2 min, 5 min. */
   restPausesMs?: readonly number[]
+  /**
+   * MGM-277: called once when a local keyword detector finds a recurring request.
+   * Returns whether a new pending_review routine was created. Synchronous on purpose:
+   * detection adds no model call and no waiting.
+   */
+  suggestRoutine?: (input: RoutineSuggestionInput) => { routine: Routine; created: boolean }
 }
 
 /** MGM-273: one pause for each retry, 30 s → 2 min → 5 min. */
@@ -84,6 +92,7 @@ export class Orchestrator {
   private readonly pauses: readonly number[]
   private readonly isTransient: (error: string) => boolean
   private readonly runProvider: typeof runAgentTurn
+  private readonly suggestRoutine: OrchestratorOptions['suggestRoutine']
 
   constructor(
     private readonly getTeam: () => Team,
@@ -98,6 +107,7 @@ export class Orchestrator {
     this.pauses = options.restPausesMs ?? REST_PAUSES_MS
     this.isTransient = options.isTransientError ?? isTransientTurnError
     this.runProvider = options.runTurn ?? runAgentTurn
+    this.suggestRoutine = options.suggestRoutine
   }
 
   isBusy(conversationId: string): boolean {
@@ -296,7 +306,9 @@ export class Orchestrator {
       count++
       turns.set(agent.id, (turns.get(agent.id) ?? 0) + 1)
       const buildNote = first && mode === 'build' && agent.tools.some((t) => ['Edit', 'Write'].includes(t)) ? BUILD_NOTE : undefined
-      const note = first ? (job.note ?? buildNote) : undefined
+      const baseNote = first ? (job.note ?? buildNote) : undefined
+      const routineNote = first ? this.routineNote(conversation, job.message, agent) : undefined
+      const note = first ? [baseNote, routineNote].filter((n): n is string => Boolean(n)).join('\n\n') || undefined : undefined
       first = false
       const reply = await this.turn(conversationId, agent, signal, note)
       if (reply) spoke.add(agent.id)
@@ -308,6 +320,29 @@ export class Orchestrator {
         queue.push(m)
       }
     }
+  }
+
+  /**
+   * MGM-277: local keyword detection. Creates at most one pending_review routine for
+   * this request and only returns a note when a new routine was actually created, so a
+   * later turn neither duplicates it nor reminds the owner about it.
+   */
+  private routineNote(conversation: Conversation, message: Message, agent: Agent | undefined): string | undefined {
+    if (!agent || !this.suggestRoutine || message.authorId !== 'user') return undefined
+    const opportunity = detectRoutineOpportunity(conversation, message)
+    if (!opportunity) return undefined
+    const result = this.suggestRoutine({
+      conversationId: conversation.id,
+      agentId: agent.id,
+      name: opportunity.name,
+      instruction: opportunity.instruction,
+      cron: opportunity.cron,
+      frequency: opportunity.frequency,
+      sourceMessageId: opportunity.sourceMessageId,
+      sourceSignature: opportunity.signature,
+    })
+    if (!result.created) return undefined
+    return `Detector: this request repeats (${opportunity.frequency}). A routine draft "${result.routine.name}" was created for ${agent.name} and is waiting for the owner's approval in Routines. Mention it in one short sentence, do not run it, and do not ask for confirmation.`
   }
 
   /** Runs one agent turn, streaming into a message. Returns the final text ('' if skipped/error). */
