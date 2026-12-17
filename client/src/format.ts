@@ -26,6 +26,40 @@ export function formatRelative(ts: number): string {
   return diff > 0 ? `in ${word}` : `${word} ago`
 }
 
+const HOUR_MS = 3_600_000
+const WEEKDAYS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb']
+
+/** Local midnight of `ts`, so day turns survive daylight-saving changes. */
+function startOfDay(ts: number): number {
+  const d = new Date(ts)
+  d.setHours(0, 0, 0, 0)
+  return d.getTime()
+}
+
+function clock(ts: number): string {
+  const d = new Date(ts)
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+}
+
+/** A chat day label: "Hoje 09:05", "Ontem 23:45" or "Ter 16/12 18:00". */
+export function formatDateSeparator(ts: number): string {
+  const day = startOfDay(ts)
+  const today = startOfDay(Date.now())
+  if (day === today) return `Hoje ${clock(ts)}`
+  const yesterday = new Date(today)
+  yesterday.setDate(yesterday.getDate() - 1)
+  if (day === yesterday.getTime()) return `Ontem ${clock(ts)}`
+  const d = new Date(ts)
+  return `${WEEKDAYS[d.getDay()] ?? ''} ${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')} ${clock(ts)}`
+}
+
+/** The separator a group starting at `ts` needs after `previousTs`, or null while they share a block. */
+export function dateSeparatorBetween(previousTs: number | undefined, ts: number): string | null {
+  if (previousTs === undefined) return formatDateSeparator(ts)
+  const dayTurned = startOfDay(previousTs) !== startOfDay(ts)
+  return dayTurned || ts - previousTs > HOUR_MS ? formatDateSeparator(ts) : null
+}
+
 export function modelLabel(id: string): string {
   if (!id.startsWith('claude-')) return id
   return id

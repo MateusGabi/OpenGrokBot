@@ -660,6 +660,15 @@ textarea {
   color: var(--text-muted);
 }
 
+/* Text alone separates the day: the 14px column gap above and below plus these 4px margins make 18px. */
+.date-separator {
+  margin: 4px 0;
+  font-size: 12px;
+  line-height: 1.2;
+  color: var(--text-faint);
+  text-align: center;
+}
+
 .message-group {
   display: flex;
   flex-direction: column;
