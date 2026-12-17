@@ -2,6 +2,7 @@ import { query } from '@anthropic-ai/claude-agent-sdk'
 import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { providerGate, type GateRunner } from './gate.js'
+import { canRead } from '../shared/visibility.js'
 import type { Agent, Message, ProviderDef, Team } from '../shared/types.js'
 
 const MAX_CHARS = 4000
@@ -52,7 +53,7 @@ export class Memory {
       const names = new Map<string, string>([['user', team.owner.name]])
       for (const a of team.agents) names.set(a.id, a.name)
       const transcript = recent
-        .filter((m) => m.status === 'done' && m.text.trim())
+        .filter((m) => m.status === 'done' && m.text.trim() && canRead(m, agent.id))
         .map((m) => `[${names.get(m.authorId) ?? m.authorId}]: ${m.text.replace(/\s+/g, ' ').slice(0, 600)}`)
         .join('\n')
       const current = this.read(agent.id)

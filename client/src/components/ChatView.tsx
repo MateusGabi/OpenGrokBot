@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import type { ApprovalRequest, BackgroundTask, Conversation, Message, RestingState, Team, UsageSummary } from '../../../shared/types'
-import { formatCost, formatDuration, formatTokens, modelLabel } from '../format'
+import { dateSeparatorBetween, formatCost, formatDuration, formatTokens, modelLabel } from '../format'
 import { conversationAvatars, conversationTitle, personFor, type Person } from '../people'
 import { ApprovalCard } from './Approval'
 import { Avatar, AvatarCluster } from './Avatar'
@@ -48,6 +48,28 @@ function groupMessages(messages: Message[]): Group[] {
 function personOf(team: Team, id: string): Person {
   if (id === 'routine') return { id, label: 'ROUTINE', name: 'Routine', color: '#f59e0b', kind: 'agent' }
   return personFor(team, id)
+}
+
+/** The date label a group needs, based on where the previous group left off. */
+function separatorBefore(groups: Group[], index: number): string | null {
+  const ts = groups[index]?.messages[0]?.createdAt
+  if (ts === undefined) return null
+  return dateSeparatorBetween(groups[index - 1]?.messages.at(-1)?.createdAt, ts)
+}
+
+/**
+ * The meta line of a restricted reply (MGM-279): who is answering, and that only the
+ * replied author, the direct mentions and the owner read it. Exported for tests.
+ */
+export function replyVisibilityLabel(team: Team, m: Message): string | null {
+  if (!m.visibleTo) return null
+  const quote = m.replyTo ? `Respondendo a ${personOf(team, m.replyTo.authorId).name}` : 'Resposta restrita'
+  const extras = m.visibleTo.filter((id) => id !== 'user' && id !== m.replyTo?.authorId).map((id) => personOf(team, id).name)
+  const readers: string[] = []
+  if (m.replyTo && m.replyTo.authorId !== 'user') readers.push('ela')
+  readers.push(...extras)
+  if (readers.length === 0) return `${quote} · visível só para você`
+  return `${quote} · visível para ${readers.join(', ')} e você`
 }
 
 /** Native window controls are hidden, so the header draws its own in Electron. */
@@ -151,9 +173,15 @@ export function ChatView({ team, conversation, typing, resting, usage, approvals
                 <p>{conversation.kind === 'group' ? 'Say something and the right people will jump in.' : `Talk to ${people[0]?.label ?? 'your colleague'} privately.`}</p>
               </div>
             )}
-            {groups.map((g) => (
-              <MessageGroup key={g.messages[0]?.id ?? g.authorId} team={team} group={g} onReply={onReply} />
-            ))}
+            {groups.map((g, i) => {
+              const separator = separatorBefore(groups, i)
+              return (
+                <Fragment key={g.messages[0]?.id ?? g.authorId}>
+                  {separator && <div className="date-separator">{separator}</div>}
+                  <MessageGroup team={team} group={g} onReply={onReply} />
+                </Fragment>
+              )
+            })}
             {pendingHere.map((r) => (
               <ApprovalCard key={r.id} team={team} request={r} />
             ))}
@@ -246,6 +274,7 @@ export function MessageGroup({ team, group, onReply }: { team: Team; group: Grou
       )}
       {group.messages.map((m, i) => {
         const last = i === group.messages.length - 1
+        const visibility = replyVisibilityLabel(team, m)
         // Employees' shared files come as attachments; older messages fall back to path detection.
         const shared = m.attachments && m.attachments.length > 0 ? m.attachments : !mine && m.status === 'done' ? producedFiles(m.text).map(attachmentFromPath) : []
         return (
@@ -272,6 +301,7 @@ export function MessageGroup({ team, group, onReply }: { team: Team; group: Grou
               </div>
               {shared.length > 0 && <AttachmentList items={shared} team={team} />}
               <div className="message-meta">
+                {visibility && <span className="message-visibility">{visibility}</span>}
                 {m.queue && <span className="message-queue">{m.queue.reason}</span>}
                 {m.usage && (
                   <span>

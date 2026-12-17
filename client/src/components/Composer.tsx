@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useReducer, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 import type { Attachment, Conversation, Message, Team } from '../../../shared/types'
 import { uploadFile } from '../api'
@@ -9,6 +9,59 @@ export interface ReplyTarget {
   messageId: string
   authorId: string
   excerpt: string
+}
+
+/** What the user has typed and attached in one conversation, kept while the app is open. */
+export interface ComposerDraft {
+  text: string
+  attachments: Attachment[]
+}
+
+export type ComposerDrafts = Map<string, ComposerDraft>
+
+export type ComposerDraftAction =
+  | { type: 'text'; id: string; text: string }
+  | { type: 'add-attachments'; id: string; attachments: Attachment[] }
+  | { type: 'remove-attachment'; id: string; path: string }
+  | { type: 'sent'; id: string }
+  | { type: 'cancel'; id: string }
+
+/** The draft showable for `id`: whatever was kept, or an empty composer. */
+export function draftOf(drafts: ComposerDrafts, id: string): ComposerDraft {
+  return drafts.get(id) ?? { text: '', attachments: [] }
+}
+
+/** Writes `draft` under `id`, dropping the entry once there is nothing left to restore. */
+function writeDraft(drafts: ComposerDrafts, id: string, draft: ComposerDraft): ComposerDrafts {
+  const next = new Map(drafts)
+  if (draft.text.length === 0 && draft.attachments.length === 0) next.delete(id)
+  else next.set(id, draft)
+  return next
+}
+
+/**
+ * Keeps one draft per conversation id. Switching conversations needs no action: readers look the
+ * id up. A draft is forgotten only after a successful send or an explicit cancel (Esc).
+ */
+export function composerDrafts(drafts: ComposerDrafts, action: ComposerDraftAction): ComposerDrafts {
+  switch (action.type) {
+    case 'text':
+      return writeDraft(drafts, action.id, { ...draftOf(drafts, action.id), text: action.text })
+    case 'add-attachments': {
+      const current = draftOf(drafts, action.id)
+      return writeDraft(drafts, action.id, { ...current, attachments: [...current.attachments, ...action.attachments] })
+    }
+    case 'remove-attachment': {
+      const current = draftOf(drafts, action.id)
+      return writeDraft(drafts, action.id, { ...current, attachments: current.attachments.filter((a) => a.path !== action.path) })
+    }
+    case 'sent':
+    case 'cancel': {
+      const next = new Map(drafts)
+      next.delete(action.id)
+      return next
+    }
+  }
 }
 
 interface ComposerProps {
@@ -92,16 +145,16 @@ interface SpeechRecognitionLike {
 }
 
 export function Composer({ team, conversation, busy, replyTo, onClearReply, onSend, onStop }: ComposerProps) {
-  const [text, setText] = useState('')
+  const [drafts, dispatchDraft] = useReducer(composerDrafts, new Map<string, ComposerDraft>())
+  const { text, attachments } = draftOf(drafts, conversation.id)
   const [caret, setCaret] = useState(0)
   const [highlight, setHighlight] = useState(0)
   const [sending, setSending] = useState(false)
-  const [attachments, setAttachments] = useState<Attachment[]>([])
   const [uploading, setUploading] = useState(0)
   const [error, setError] = useState<string | null>(null)
   const area = useRef<HTMLTextAreaElement | null>(null)
   const fileInput = useRef<HTMLInputElement | null>(null)
-  const dictation = useDictation((t) => setText((v) => (v ? `${v} ${t}` : t)))
+  const dictation = useDictation((t) => dispatchDraft({ type: 'text', id: conversation.id, text: text ? `${text} ${t}` : t }))
 
   const members = conversation.kind === 'group' ? team.agents.filter((a) => conversation.memberIds.includes(a.id)) : []
   const trigger = triggerAt(text, caret)
@@ -128,8 +181,6 @@ export function Composer({ team, conversation, busy, replyTo, onClearReply, onSe
   }, [text])
 
   useEffect(() => {
-    setText('')
-    setAttachments([])
     area.current?.focus()
   }, [conversation.id])
 
@@ -140,7 +191,7 @@ export function Composer({ team, conversation, busy, replyTo, onClearReply, onSe
   const insert = (opt: Option) => {
     if (!trigger) return
     const next = `${text.slice(0, trigger.start)}${opt.insert}${text.slice(caret)}`
-    setText(next)
+    dispatchDraft({ type: 'text', id: conversation.id, text: next })
     const pos = trigger.start + opt.insert.length
     requestAnimationFrame(() => {
       area.current?.setSelectionRange(pos, pos)
@@ -157,7 +208,7 @@ export function Composer({ team, conversation, busy, replyTo, onClearReply, onSe
     for (const f of list) {
       try {
         const a = await uploadFile(conversation.id, f)
-        setAttachments((prev) => [...prev, a])
+        dispatchDraft({ type: 'add-attachments', id: conversation.id, attachments: [a] })
       } catch (err) {
         setError(err instanceof Error ? err.message : String(err))
       } finally {
@@ -167,13 +218,13 @@ export function Composer({ team, conversation, busy, replyTo, onClearReply, onSe
   }
 
   const submit = async () => {
+    const id = conversation.id
     const value = text.trim()
     if ((value.length === 0 && attachments.length === 0) || sending || uploading > 0) return
     setSending(true)
     try {
       await onSend({ text: value, ...(attachments.length ? { attachments } : {}), ...(replyTo ? { replyTo } : {}) })
-      setText('')
-      setAttachments([])
+      dispatchDraft({ type: 'sent', id })
       onClearReply()
     } finally {
       setSending(false)
@@ -200,8 +251,9 @@ export function Composer({ team, conversation, busy, replyTo, onClearReply, onSe
         return
       }
     }
-    if (e.key === 'Escape' && replyTo) {
+    if (e.key === 'Escape') {
       e.preventDefault()
+      dispatchDraft({ type: 'cancel', id: conversation.id })
       onClearReply()
       return
     }
@@ -260,7 +312,7 @@ export function Composer({ team, conversation, busy, replyTo, onClearReply, onSe
           {attachments.map((a) => (
             <span key={a.path} className="compose-attachment">
               📎 {a.name}
-              <button type="button" onClick={() => setAttachments((prev) => prev.filter((x) => x.path !== a.path))} aria-label="Remove">
+              <button type="button" onClick={() => dispatchDraft({ type: 'remove-attachment', id: conversation.id, path: a.path })} aria-label="Remove">
                 ×
               </button>
             </span>
@@ -291,7 +343,7 @@ export function Composer({ team, conversation, busy, replyTo, onClearReply, onSe
           value={text}
           placeholder={conversation.memberIds.length > 4 ? `Message the ${team.company} team` : `Message ${conversationTitle(team, conversation)}`}
           onChange={(e) => {
-            setText(e.target.value)
+            dispatchDraft({ type: 'text', id: conversation.id, text: e.target.value })
             setCaret(e.target.selectionStart)
           }}
           onKeyUp={(e) => setCaret(e.currentTarget.selectionStart)}

@@ -101,6 +101,30 @@ export interface RoutineRun {
   error?: string
 }
 
+/** A detector suggestion waits for the owner's approval and never runs before it (MGM-277). */
+export type RoutineStatus = 'active' | 'pending_review'
+
+/** The recurring request found by the local keyword heuristic. */
+export interface RoutineOpportunity {
+  /** Draft name for the routine panel. */
+  name: string
+  /** What the employee should do when the routine runs. */
+  instruction: string
+  /** Inferred 5-field cron. */
+  cron: string
+  /** Human-readable inferred frequency. */
+  frequency: string
+  /** Keywords that matched, for diagnostics. */
+  keywords: string[]
+  /** Fingerprint used to avoid creating the same suggestion twice. */
+  signature: string
+  /** Owner message that triggered the detection. */
+  sourceMessageId: string
+}
+
+/** Where a routine came from. Legacy/manual routines have no source. */
+export type RoutineSource = 'manual' | 'detector'
+
 export interface Routine {
   id: string
   name: string
@@ -114,6 +138,15 @@ export interface Routine {
   lastRunAt?: number
   nextRunAt?: number
   runs: RoutineRun[]
+  /** Missing means active, so routines saved before MGM-277 keep running. */
+  status?: RoutineStatus
+  source?: RoutineSource
+  /** Owner message that produced a detector suggestion. */
+  sourceMessageId?: string
+  /** Stable fingerprint of the detected request, used to avoid duplicate suggestions. */
+  sourceSignature?: string
+  /** Human-readable frequency inferred by the detector (e.g. "Every Monday at 10:00"). */
+  frequency?: string
 }
 
 export interface ApprovalRequest {
@@ -187,6 +220,12 @@ export interface Message {
   usage?: MessageUsage
   attachments?: Attachment[]
   replyTo?: { messageId: string; authorId: string; excerpt: string }
+  /**
+   * A group reply with restricted visibility (MGM-279). When present, only these members
+   * (always including the owner) and the author read the full text; everyone else gets a
+   * notification without the content. DMs and ordinary group posts have no `visibleTo`.
+   */
+  visibleTo?: string[]
   /** A rest announcement for a transient failure, not a turn outcome (MGM-273). */
   resting?: boolean
   /** Present while this turn is waiting for a provider slot (MGM-274). */

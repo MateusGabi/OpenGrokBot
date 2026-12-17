@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { Conversation, Routine, Team } from '../../../shared/types'
-import { cronPresets, deleteRoutine, putRoutine, runRoutine } from '../api'
+import { approveRoutine, cronPresets, deleteRoutine, putRoutine, runRoutine } from '../api'
 import { formatDuration, formatRelative } from '../format'
 import { conversationTitle, personFor } from '../people'
 import { Avatar } from './Avatar'
@@ -38,6 +38,17 @@ export function Routines({ team, conversations, routines }: RoutinesProps) {
       setError(err instanceof Error ? err.message : String(err))
     }
   }
+  const approve = async (id: string) => {
+    setBusy(id)
+    setError(null)
+    try {
+      await approveRoutine(id)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err))
+    } finally {
+      setBusy(null)
+    }
+  }
   const toggle = async (r: Routine) => {
     try {
       await putRoutine(r.id, { name: r.name, agentId: r.agentId, conversationId: r.conversationId, cron: r.cron, instruction: r.instruction, enabled: !r.enabled })
@@ -65,39 +76,59 @@ export function Routines({ team, conversations, routines }: RoutinesProps) {
             </div>
           </div>
         )}
-        {routines.map((r) => {
+        {[...routines].sort((a, b) => Number(b.status === 'pending_review') - Number(a.status === 'pending_review')).map((r) => {
           const p = personFor(team, r.agentId)
           const conv = conversations.find((c) => c.id === r.conversationId)
           const last = r.runs[0]
+          const pending = r.status === 'pending_review'
           return (
             <div key={r.id} className="row">
               <Avatar person={p} size={34} />
               <div className="row-text">
                 <div className="row-title">
                   {r.name}
-                  {!r.enabled && <span className="badge">paused</span>}
+                  {pending && <span className="badge">pending review</span>}
+                  {!pending && !r.enabled && <span className="badge">paused</span>}
                 </div>
                 <div className="row-hint">
                   {p.name} → {conv ? conversationTitle(team, conv) : r.conversationId} · {r.cron ? `cron ${r.cron}` : 'webhook only'}
+                  {r.frequency ? ` · ${r.frequency}` : ''}
                   {r.nextRunAt ? ` · next ${formatRelative(r.nextRunAt)}` : ''}
                 </div>
-                <div className="row-hint">
-                  {last ? `Last run ${formatRelative(last.at)}: ${last.status}${last.error ? ` (${last.error})` : ''} in ${formatDuration(last.durationMs)}` : 'Never ran'} · webhook <code>POST /api/hooks/{r.id}</code>
-                </div>
+                {pending ? (
+                  <div className="row-hint">Detected from a recurring request. Approve to activate it; it will not run before that.</div>
+                ) : (
+                  <div className="row-hint">
+                    {last ? `Last run ${formatRelative(last.at)}: ${last.status}${last.error ? ` (${last.error})` : ''} in ${formatDuration(last.durationMs)}` : 'Never ran'} · webhook <code>POST /api/hooks/{r.id}</code>
+                  </div>
+                )}
               </div>
               <div className="row-control">
-                <button type="button" className="btn" disabled={busy === r.id} onClick={() => void run(r.id)}>
-                  {busy === r.id ? 'Running…' : 'Run now'}
-                </button>
-                <button type="button" className="btn" onClick={() => void toggle(r)}>
-                  {r.enabled ? 'Pause' : 'Resume'}
-                </button>
-                <button type="button" className="btn" onClick={() => setEditing(r)}>
-                  Edit
-                </button>
-                <button type="button" className="btn btn-danger-ghost" onClick={() => void remove(r.id)}>
-                  Delete
-                </button>
+                {pending ? (
+                  <>
+                    <button type="button" className="btn btn-primary" disabled={busy === r.id} onClick={() => void approve(r.id)}>
+                      Approve
+                    </button>
+                    <button type="button" className="btn btn-danger-ghost" onClick={() => void remove(r.id)}>
+                      Discard
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <button type="button" className="btn" disabled={busy === r.id} onClick={() => void run(r.id)}>
+                      {busy === r.id ? 'Running…' : 'Run now'}
+                    </button>
+                    <button type="button" className="btn" onClick={() => void toggle(r)}>
+                      {r.enabled ? 'Pause' : 'Resume'}
+                    </button>
+                    <button type="button" className="btn" onClick={() => setEditing(r)}>
+                      Edit
+                    </button>
+                    <button type="button" className="btn btn-danger-ghost" onClick={() => void remove(r.id)}>
+                      Delete
+                    </button>
+                  </>
+                )}
               </div>
             </div>
           )

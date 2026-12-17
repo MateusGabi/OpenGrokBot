@@ -237,7 +237,10 @@ export function App() {
           replyTo={replyTo}
           onClearReply={() => setReplyTo(null)}
           onSend={async (body) => {
-            await sendMessageFull(conversation.id, body)
+            // MGM-279: a group reply is a restricted message. The server derives its
+            // subscribers (replied author + direct mentions) from replyTo/text.
+            const restricted = conversation.kind === 'group' && body.replyTo !== undefined
+            await sendMessageFull(conversation.id, restricted ? { ...body, restricted } : body)
           }}
           onStop={() => void stopRound(conversation.id)}
         />

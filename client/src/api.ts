@@ -107,7 +107,7 @@ export function openFile(path: string): Promise<unknown> {
   return call('/api/open', json('POST', { path }))
 }
 
-export async function sendMessageFull(conversationId: string, body: { text: string; attachments?: Attachment[]; replyTo?: Message['replyTo'] }): Promise<Message> {
+export async function sendMessageFull(conversationId: string, body: { text: string; attachments?: Attachment[]; replyTo?: Message['replyTo']; restricted?: boolean }): Promise<Message> {
   const data = await call<{ message: Message }>(`/api/conversations/${encodeURIComponent(conversationId)}/messages`, json('POST', body))
   return data.message
 }
@@ -150,6 +150,10 @@ export function deleteSkill(id: string): Promise<unknown> {
 
 export function putRoutine(id: string, body: Pick<Routine, 'name' | 'agentId' | 'conversationId' | 'cron' | 'instruction' | 'enabled'>): Promise<{ routine: Routine }> {
   return call(`/api/routines/${encodeURIComponent(id)}`, json('PUT', body))
+}
+
+export function approveRoutine(id: string): Promise<{ routine: Routine }> {
+  return call(`/api/routines/${encodeURIComponent(id)}/approve`, { method: 'POST' })
 }
 
 export function deleteRoutine(id: string): Promise<unknown> {

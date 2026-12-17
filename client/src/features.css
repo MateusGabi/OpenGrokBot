@@ -244,6 +244,12 @@
   opacity: 0.9;
 }
 
+/* A restricted group reply (MGM-279): who can read the full content, on the meta line. */
+.message-visibility {
+  color: var(--accent);
+  font-size: 11.5px;
+}
+
 /* Waiting for a provider slot: the meta line says which pool and how long the line is. */
 .message-queue {
   color: var(--warning);
