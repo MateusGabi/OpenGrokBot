@@ -82,7 +82,7 @@ test('long names render identically in both themes, with colors only from tokens
   assert.doesNotMatch(dark, /style="[^"]*(color|background)/, 'no inline colors in the footer')
 })
 
-test('the footer sits outside the conversation list, so hover blur never couples them', () => {
+test('the footer sits outside the conversation list, not as one of its rows', () => {
   const html = renderSidebar('dark')
   const nav = html.indexOf('class="conversation-list"')
   const navEnd = html.indexOf('</nav>')
