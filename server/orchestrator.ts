@@ -11,6 +11,7 @@ import { routeSpeakers, type RouteMode } from './router.js'
 import { isTransientTurnError } from './resilience.js'
 import type { Store } from './store.js'
 import { summarizeUsage } from './usage.js'
+import { replyReaders } from '../shared/visibility.js'
 import type { Agent, Attachment, Conversation, Message, ProviderDef, ProviderQueueState, RestingState, Routine, Team } from '../shared/types.js'
 
 interface RoundState {
@@ -41,12 +42,20 @@ const AUTH_ERROR = /401|403|auth|expired|revoked|not signed in/i
 
 /**
  * Decide who speaks first for an owner message without the router (DMs, mentions, the
- * non-smart group modes). Returns null when the smart router should decide. Exported for tests.
+ * non-smart group modes). A reply in a group goes to the author of the replied message
+ * plus direct mentions; those are also the only members who read it in full (MGM-279).
+ * Returns null when the smart router should decide. Exported for tests.
  */
-export function initialQueue(team: Team, conversation: Conversation, userText: string): Agent[] | null {
+export function initialQueue(team: Team, conversation: Conversation, userText: string, replyTo?: Message['replyTo']): Agent[] | null {
   const members = team.agents.filter((a) => conversation.memberIds.includes(a.id))
   if (conversation.kind === 'dm') return members
   const mentioned = findMentions(userText, members)
+  const replied = replyTo ? members.find((a) => a.id === replyTo.authorId) : undefined
+  if (replied) {
+    const queue = [replied]
+    for (const agent of mentioned) if (agent.id !== replied.id) queue.push(agent)
+    return queue
+  }
   if (mentioned.length > 0) return mentioned
   const unmuted = members.filter((a) => !a.muted)
   if (team.settings.groupMode === 'mentions-only') return unmuted.slice(0, 1)
@@ -71,6 +80,11 @@ const FALLBACK_PROVIDER: ProviderDef = { kind: 'claude', label: 'Claude (subscri
 export interface PostOptions {
   attachments?: Attachment[]
   replyTo?: Message['replyTo']
+  /**
+   * The client marks a group reply as restricted (MGM-279). Defaults to true whenever
+   * there is a `replyTo`; set false to force an ordinary group message.
+   */
+  restricted?: boolean
   /** Author id; defaults to the owner. Routines post as 'routine'. */
   authorId?: string
   /** Skip routing and make exactly these employees reply. */
@@ -119,15 +133,20 @@ export class Orchestrator {
     if (!conversation) throw new Error(`unknown conversation ${conversationId}`)
     // The owner's new message has priority: drop any scheduled retry right away.
     if ((opts.authorId ?? 'user') === 'user') this.cancelRest(conversationId)
+    const expanded = expandSkills(this.getTeam(), text)
+    const restricted = opts.replyTo !== undefined && opts.restricted !== false
+    // Mentions in the draft decide the audience; expanding a skill must not add readers.
+    const visibleTo = restricted && opts.replyTo ? replyReaders(this.getTeam(), conversation, opts.replyTo, text) : undefined
     const message: Message = {
       id: randomUUID(),
       conversationId,
       authorId: opts.authorId ?? 'user',
-      text: expandSkills(this.getTeam(), text),
+      text: expanded,
       createdAt: Date.now(),
       status: 'done',
       ...(opts.attachments?.length ? { attachments: opts.attachments } : {}),
       ...(opts.replyTo ? { replyTo: opts.replyTo } : {}),
+      ...(visibleTo ? { visibleTo } : {}),
     }
     this.store.addMessage(conversationId, message)
     emit({ type: 'message:done', message })
@@ -276,7 +295,7 @@ export class Orchestrator {
     if (!conversation) return
     const team = this.getTeam()
     const members = team.agents.filter((a) => conversation.memberIds.includes(a.id))
-    let queue = job.forced ?? initialQueue(team, conversation, job.message.text)
+    let queue = job.forced ?? initialQueue(team, conversation, job.message.text, job.message.replyTo)
     let mode: RouteMode = 'discuss'
     if (queue === null) {
       const route = await routeSpeakers(team, conversation, job.message.text, signal)

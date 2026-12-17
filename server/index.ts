@@ -171,7 +171,7 @@ app.delete('/api/conversations/:id', (req, res) => {
 
 app.post('/api/conversations/:id/messages', (req, res) => {
   const id = String(req.params.id)
-  const body = (req.body ?? {}) as { text?: unknown; attachments?: unknown; replyTo?: unknown }
+  const body = (req.body ?? {}) as { text?: unknown; attachments?: unknown; replyTo?: unknown; restricted?: unknown }
   const text = typeof body.text === 'string' ? body.text.trim() : ''
   if (!store.get(id)) {
     res.status(404).json({ error: 'unknown conversation' })
@@ -186,7 +186,9 @@ app.post('/api/conversations/:id/messages', (req, res) => {
   }
   const rt = body.replyTo as { messageId?: unknown; authorId?: unknown; excerpt?: unknown } | undefined
   const replyTo = rt && typeof rt.messageId === 'string' && typeof rt.authorId === 'string' && typeof rt.excerpt === 'string' ? { messageId: rt.messageId, authorId: rt.authorId, excerpt: rt.excerpt.slice(0, 200) } : undefined
-  const message = orchestrator.post(id, text || '(see attached files)', { attachments, ...(replyTo ? { replyTo } : {}) })
+  // MGM-279: the client flags a group reply; the orchestrator derives its restricted audience.
+  const restricted = body.restricted === true
+  const message = orchestrator.post(id, text || '(see attached files)', { attachments, ...(replyTo ? { replyTo } : {}), ...(restricted ? { restricted } : {}) })
   res.json({ message })
 })
 
