@@ -152,6 +152,10 @@ export function putRoutine(id: string, body: Pick<Routine, 'name' | 'agentId' | 
   return call(`/api/routines/${encodeURIComponent(id)}`, json('PUT', body))
 }
 
+export function approveRoutine(id: string): Promise<{ routine: Routine }> {
+  return call(`/api/routines/${encodeURIComponent(id)}/approve`, { method: 'POST' })
+}
+
 export function deleteRoutine(id: string): Promise<unknown> {
   return call(`/api/routines/${encodeURIComponent(id)}`, { method: 'DELETE' })
 }

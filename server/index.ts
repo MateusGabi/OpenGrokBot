@@ -44,8 +44,11 @@ store.seed(team)
 const account = new Account(path.join(dataDir, 'account.json'))
 const approvals = new Approvals()
 const memory = new Memory(dataDir)
-const orchestrator = new Orchestrator(() => team, store, account, approvals, memory, (p) => allowedFile(p))
-const routines = new Routines(dataDir, (r) => orchestrator.runRoutine(r))
+let routines!: Routines
+const orchestrator = new Orchestrator(() => team, store, account, approvals, memory, (p) => allowedFile(p), {
+  suggestRoutine: (input) => routines.suggest(input),
+})
+routines = new Routines(dataDir, (r) => orchestrator.runRoutine(r))
 routines.start()
 const packageVersion = (JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8')) as { version: string }).version
 const versionChecker = new VersionChecker(packageVersion)
@@ -549,6 +552,15 @@ app.put('/api/routines/:id', (req, res) => {
     if (err instanceof Error && !(err instanceof TeamError) && /cron|range|step|value/.test(err.message)) res.status(400).json({ error: `routine: ${err.message}` })
     else teamError(res, err)
   }
+})
+
+app.post('/api/routines/:id/approve', (req, res) => {
+  const routine = routines.approve(String(req.params.id))
+  if (!routine) {
+    res.status(404).json({ error: 'unknown routine' })
+    return
+  }
+  res.json({ routine })
 })
 
 app.delete('/api/routines/:id', (req, res) => {
