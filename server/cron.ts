@@ -84,3 +84,13 @@ export const CRON_PRESETS: { label: string; cron: string }[] = [
   { label: 'Every Monday at 10:00', cron: '0 10 * * 1' },
   { label: 'First of the month at 09:00', cron: '0 9 1 * *' },
 ]
+
+/** Frequencies the MGM-277 keyword detector can infer. */
+export type DetectedFrequency = 'daily' | 'weekly' | 'monthly'
+
+/** Reuses the presets above so the detector never invents a schedule the UI cannot show. */
+export const FREQUENCY_SCHEDULES: Record<DetectedFrequency, { cron: string; label: string }> = {
+  daily: { cron: '0 8 * * *', label: 'Every day at 08:00' },
+  weekly: { cron: '0 10 * * 1', label: 'Every Monday at 10:00' },
+  monthly: { cron: '0 9 1 * *', label: 'First of the month at 09:00' },
+}

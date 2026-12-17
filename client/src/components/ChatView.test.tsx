@@ -11,7 +11,10 @@ import { MessageGroup } from './ChatView'
 const team = {
   company: 'Acme',
   owner: { id: 'user', name: 'Owner', title: 'Founder' },
-  agents: [{ id: 'ana', name: 'Ana', role: 'Engineer', color: '#2f7ef5', shape: 'blob', muted: false }],
+  agents: [
+    { id: 'ana', name: 'Ana', role: 'Engineer', color: '#2f7ef5', shape: 'blob', muted: false },
+    { id: 'qa', name: 'QA', role: 'QA', color: '#41a36d', shape: 'round', muted: false },
+  ],
 } as unknown as Team
 
 /** One message from Ana, a finished employee's answer unless overridden. */
@@ -131,6 +134,37 @@ test('the copy button is a 44x44 target that takes no height from the bar, so Re
   assert.ok(Number.isFinite(block) && block < 0, 'negative vertical margins keep the 44px target from sizing its row')
   const heightInBar = height + 2 * block
   assert.ok(heightInBar <= 12, `the target leaves a ${heightInBar}px box in the bar, no taller than the 12px line it sits on`)
+})
+
+test('a restricted reply says on the meta line who can read it', () => {
+  const html = render(
+    groupOf(
+      message({
+        authorId: 'user',
+        replyTo: { messageId: 'm0', authorId: 'ana', excerpt: 'the question' },
+        visibleTo: ['user', 'ana'],
+      }),
+    ),
+  )
+  assert.match(html, /Respondendo a Ana · visível para ela e você/)
+})
+
+test('a restricted reply that mentions someone lists every reader on the meta line', () => {
+  const html = render(
+    groupOf(
+      message({
+        authorId: 'user',
+        replyTo: { messageId: 'm0', authorId: 'ana', excerpt: 'the question' },
+        visibleTo: ['user', 'ana', 'qa'],
+      }),
+    ),
+  )
+  assert.match(html, /Respondendo a Ana · visível para ela, QA e você/)
+})
+
+test('a DM reply has no restricted-reader line', () => {
+  const html = render(groupOf(message({ replyTo: { messageId: 'm0', authorId: 'ana', excerpt: 'earlier' } })))
+  assert.doesNotMatch(html, /visível para/)
 })
 
 test('Reply still hands the composer the message it quotes', () => {

@@ -6,7 +6,7 @@ import { expandSkills, initialQueue } from './orchestrator.js'
 import { nextRun, parseCron } from './cron.js'
 import { reviewByRules } from './approvals.js'
 import { __test as routerTest } from './router.js'
-import type { Agent, Conversation, Team } from '../shared/types.js'
+import type { Agent, Conversation, Message, Team } from '../shared/types.js'
 
 function agent(id: string, name: string): Agent {
   return { id, name, role: 'ROLE', color: '#fff', model: 'claude-opus-5', effort: 'low', personality: 'p', tools: [], permissionMode: 'dontAsk', shape: 'blob', mcpServers: [], inheritClaudeSettings: false, autoApproveTools: false, provider: 'claude', muted: false, approvals: 'auto' }
@@ -55,6 +55,40 @@ test('initialQueue: mentions restrict to the mentioned members', () => {
 test('initialQueue: a DM always goes to the one member', () => {
   const dm: Conversation = { id: 'dm-omar', kind: 'dm', name: 'OMAR', memberIds: ['user', 'omar'], messages: [], sessions: {} }
   assert.deepEqual(initialQueue(team, dm, '@khaled?')?.map((a) => a.id), ['omar'])
+})
+
+function replyTo(authorId: string): NonNullable<Message['replyTo']> {
+  return { messageId: 'm0', authorId, excerpt: 'the message being answered' }
+}
+
+test('initialQueue: a group reply without mentions goes to the replied author', () => {
+  assert.deepEqual(initialQueue(team, group(), 'thanks!', replyTo('omar'))?.map((a) => a.id), ['omar'])
+  // Even smart mode does not route a reply away from the employee being answered.
+  assert.deepEqual(initialQueue(smartTeam, group(), 'thanks!', replyTo('omar'))?.map((a) => a.id), ['omar'])
+})
+
+test('initialQueue: a group reply with one mention adds the mentioned member', () => {
+  assert.deepEqual(initialQueue(team, group(), '@khaled take a look', replyTo('omar'))?.map((a) => a.id), ['omar', 'khaled'])
+})
+
+test('initialQueue: a group reply with multiple mentions adds each one once', () => {
+  assert.deepEqual(initialQueue(team, group(), '@Sara Ali @khaled @SARA ALI please', replyTo('omar'))?.map((a) => a.id), ['omar', 'sara', 'khaled'])
+})
+
+test('initialQueue: a reply in a DM keeps the DM behavior', () => {
+  const dm: Conversation = { id: 'dm-omar', kind: 'dm', name: 'OMAR', memberIds: ['user', 'omar'], messages: [], sessions: {} }
+  assert.deepEqual(initialQueue(team, dm, 'thanks!', replyTo('omar'))?.map((a) => a.id), ['omar'])
+})
+
+test('buildTurnPrompt shows a restricted reply only to its audience', () => {
+  const c = group()
+  c.messages = [
+    { id: '1', conversationId: 'group', authorId: 'user', text: 'secret content for Omar', createdAt: 1, status: 'done', visibleTo: ['user', 'omar'], replyTo: replyTo('omar') },
+  ]
+  assert.match(buildTurnPrompt(team, c, omar, false), /secret content for Omar/)
+  const hidden = buildTurnPrompt(team, c, khaled, false)
+  assert.doesNotMatch(hidden, /secret content for Omar/, 'a member outside the audience never receives the content')
+  assert.match(hidden, /restricted reply/, 'but the turn still carries a notification that it was sent')
 })
 
 test('buildTurnPrompt only includes messages since the agent last spoke when it has a session', () => {

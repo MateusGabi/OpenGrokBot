@@ -8,9 +8,12 @@ import { providerGate } from './gate.js'
 import type { Memory } from './memory.js'
 import { findMentions } from './mentions.js'
 import { routeSpeakers, type RouteMode } from './router.js'
+import { detectRoutineOpportunity } from './routineDetector.js'
+import type { RoutineSuggestionInput } from './routines.js'
 import { isTransientTurnError } from './resilience.js'
 import type { Store } from './store.js'
 import { summarizeUsage } from './usage.js'
+import { replyReaders } from '../shared/visibility.js'
 import type { Agent, Attachment, Conversation, Message, ProviderDef, ProviderQueueState, RestingState, Routine, Team } from '../shared/types.js'
 
 interface RoundState {
@@ -31,6 +34,12 @@ export interface OrchestratorOptions {
   runTurn?: typeof runAgentTurn
   /** Test seam for the break lengths. Defaults to 30 s, 2 min, 5 min. */
   restPausesMs?: readonly number[]
+  /**
+   * MGM-277: called once when a local keyword detector finds a recurring request.
+   * Returns whether a new pending_review routine was created. Synchronous on purpose:
+   * detection adds no model call and no waiting.
+   */
+  suggestRoutine?: (input: RoutineSuggestionInput) => { routine: Routine; created: boolean }
 }
 
 /** MGM-273: one pause for each retry, 30 s → 2 min → 5 min. */
@@ -41,12 +50,20 @@ const AUTH_ERROR = /401|403|auth|expired|revoked|not signed in/i
 
 /**
  * Decide who speaks first for an owner message without the router (DMs, mentions, the
- * non-smart group modes). Returns null when the smart router should decide. Exported for tests.
+ * non-smart group modes). A reply in a group goes to the author of the replied message
+ * plus direct mentions; those are also the only members who read it in full (MGM-279).
+ * Returns null when the smart router should decide. Exported for tests.
  */
-export function initialQueue(team: Team, conversation: Conversation, userText: string): Agent[] | null {
+export function initialQueue(team: Team, conversation: Conversation, userText: string, replyTo?: Message['replyTo']): Agent[] | null {
   const members = team.agents.filter((a) => conversation.memberIds.includes(a.id))
   if (conversation.kind === 'dm') return members
   const mentioned = findMentions(userText, members)
+  const replied = replyTo ? members.find((a) => a.id === replyTo.authorId) : undefined
+  if (replied) {
+    const queue = [replied]
+    for (const agent of mentioned) if (agent.id !== replied.id) queue.push(agent)
+    return queue
+  }
   if (mentioned.length > 0) return mentioned
   const unmuted = members.filter((a) => !a.muted)
   if (team.settings.groupMode === 'mentions-only') return unmuted.slice(0, 1)
@@ -71,6 +88,11 @@ const FALLBACK_PROVIDER: ProviderDef = { kind: 'claude', label: 'Claude (subscri
 export interface PostOptions {
   attachments?: Attachment[]
   replyTo?: Message['replyTo']
+  /**
+   * The client marks a group reply as restricted (MGM-279). Defaults to true whenever
+   * there is a `replyTo`; set false to force an ordinary group message.
+   */
+  restricted?: boolean
   /** Author id; defaults to the owner. Routines post as 'routine'. */
   authorId?: string
   /** Skip routing and make exactly these employees reply. */
@@ -84,6 +106,7 @@ export class Orchestrator {
   private readonly pauses: readonly number[]
   private readonly isTransient: (error: string) => boolean
   private readonly runProvider: typeof runAgentTurn
+  private readonly suggestRoutine: OrchestratorOptions['suggestRoutine']
 
   constructor(
     private readonly getTeam: () => Team,
@@ -98,6 +121,7 @@ export class Orchestrator {
     this.pauses = options.restPausesMs ?? REST_PAUSES_MS
     this.isTransient = options.isTransientError ?? isTransientTurnError
     this.runProvider = options.runTurn ?? runAgentTurn
+    this.suggestRoutine = options.suggestRoutine
   }
 
   isBusy(conversationId: string): boolean {
@@ -119,15 +143,20 @@ export class Orchestrator {
     if (!conversation) throw new Error(`unknown conversation ${conversationId}`)
     // The owner's new message has priority: drop any scheduled retry right away.
     if ((opts.authorId ?? 'user') === 'user') this.cancelRest(conversationId)
+    const expanded = expandSkills(this.getTeam(), text)
+    const restricted = opts.replyTo !== undefined && opts.restricted !== false
+    // Mentions in the draft decide the audience; expanding a skill must not add readers.
+    const visibleTo = restricted && opts.replyTo ? replyReaders(this.getTeam(), conversation, opts.replyTo, text) : undefined
     const message: Message = {
       id: randomUUID(),
       conversationId,
       authorId: opts.authorId ?? 'user',
-      text: expandSkills(this.getTeam(), text),
+      text: expanded,
       createdAt: Date.now(),
       status: 'done',
       ...(opts.attachments?.length ? { attachments: opts.attachments } : {}),
       ...(opts.replyTo ? { replyTo: opts.replyTo } : {}),
+      ...(visibleTo ? { visibleTo } : {}),
     }
     this.store.addMessage(conversationId, message)
     emit({ type: 'message:done', message })
@@ -276,7 +305,7 @@ export class Orchestrator {
     if (!conversation) return
     const team = this.getTeam()
     const members = team.agents.filter((a) => conversation.memberIds.includes(a.id))
-    let queue = job.forced ?? initialQueue(team, conversation, job.message.text)
+    let queue = job.forced ?? initialQueue(team, conversation, job.message.text, job.message.replyTo)
     let mode: RouteMode = 'discuss'
     if (queue === null) {
       const route = await routeSpeakers(team, conversation, job.message.text, signal)
@@ -296,7 +325,9 @@ export class Orchestrator {
       count++
       turns.set(agent.id, (turns.get(agent.id) ?? 0) + 1)
       const buildNote = first && mode === 'build' && agent.tools.some((t) => ['Edit', 'Write'].includes(t)) ? BUILD_NOTE : undefined
-      const note = first ? (job.note ?? buildNote) : undefined
+      const baseNote = first ? (job.note ?? buildNote) : undefined
+      const routineNote = first ? this.routineNote(conversation, job.message, agent) : undefined
+      const note = first ? [baseNote, routineNote].filter((n): n is string => Boolean(n)).join('\n\n') || undefined : undefined
       first = false
       const reply = await this.turn(conversationId, agent, signal, note)
       if (reply) spoke.add(agent.id)
@@ -308,6 +339,29 @@ export class Orchestrator {
         queue.push(m)
       }
     }
+  }
+
+  /**
+   * MGM-277: local keyword detection. Creates at most one pending_review routine for
+   * this request and only returns a note when a new routine was actually created, so a
+   * later turn neither duplicates it nor reminds the owner about it.
+   */
+  private routineNote(conversation: Conversation, message: Message, agent: Agent | undefined): string | undefined {
+    if (!agent || !this.suggestRoutine || message.authorId !== 'user') return undefined
+    const opportunity = detectRoutineOpportunity(conversation, message)
+    if (!opportunity) return undefined
+    const result = this.suggestRoutine({
+      conversationId: conversation.id,
+      agentId: agent.id,
+      name: opportunity.name,
+      instruction: opportunity.instruction,
+      cron: opportunity.cron,
+      frequency: opportunity.frequency,
+      sourceMessageId: opportunity.sourceMessageId,
+      sourceSignature: opportunity.signature,
+    })
+    if (!result.created) return undefined
+    return `Detector: this request repeats (${opportunity.frequency}). A routine draft "${result.routine.name}" was created for ${agent.name} and is waiting for the owner's approval in Routines. Mention it in one short sentence, do not run it, and do not ask for confirmation.`
   }
 
   /** Runs one agent turn, streaming into a message. Returns the final text ('' if skipped/error). */
