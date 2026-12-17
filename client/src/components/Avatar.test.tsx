@@ -176,8 +176,8 @@ test('the ripple keyframes only move transform and opacity, never dimensions', (
   }
 })
 
-test('the existing conversation hover effects are untouched', () => {
-  assert.match(css, /\.conversation-list:has\(\.conversation:hover\) \.conversation:not\(:hover\)/)
+test('hover keeps the avatar reactions without blurring the other conversations (MGM-237)', () => {
+  assert.doesNotMatch(css, /\.conversation-list:has\(\.conversation:hover\) \.conversation:not\(:hover\)/)
   assert.match(css, /\.conversation:hover \.avatar-eyes/)
   assert.match(css, /\.conversation:hover \.avatar-mouth/)
 })
