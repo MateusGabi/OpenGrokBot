@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import type { ApprovalRequest, Conversation, Message, RestingState, Team, UsageSummary } from '../../../shared/types'
-import { formatCost, formatDuration, formatTokens, modelLabel } from '../format'
+import { dateSeparatorBetween, formatCost, formatDuration, formatTokens, modelLabel } from '../format'
 import { conversationAvatars, conversationTitle, personFor, type Person } from '../people'
 import { ApprovalCard } from './Approval'
 import { Avatar, AvatarCluster } from './Avatar'
@@ -43,6 +43,13 @@ function groupMessages(messages: Message[]): Group[] {
 function personOf(team: Team, id: string): Person {
   if (id === 'routine') return { id, label: 'ROUTINE', name: 'Routine', color: '#f59e0b', kind: 'agent' }
   return personFor(team, id)
+}
+
+/** The date label a group needs, based on where the previous group left off. */
+function separatorBefore(groups: Group[], index: number): string | null {
+  const ts = groups[index]?.messages[0]?.createdAt
+  if (ts === undefined) return null
+  return dateSeparatorBetween(groups[index - 1]?.messages.at(-1)?.createdAt, ts)
 }
 
 /** Native window controls are hidden, so the header draws its own in Electron. */
@@ -139,9 +146,15 @@ export function ChatView({ team, conversation, typing, resting, usage, approvals
                 <p>{conversation.kind === 'group' ? 'Say something and the right people will jump in.' : `Talk to ${people[0]?.label ?? 'your colleague'} privately.`}</p>
               </div>
             )}
-            {groups.map((g) => (
-              <MessageGroup key={g.messages[0]?.id ?? g.authorId} team={team} group={g} onReply={onReply} />
-            ))}
+            {groups.map((g, i) => {
+              const separator = separatorBefore(groups, i)
+              return (
+                <Fragment key={g.messages[0]?.id ?? g.authorId}>
+                  {separator && <div className="date-separator">{separator}</div>}
+                  <MessageGroup team={team} group={g} onReply={onReply} />
+                </Fragment>
+              )
+            })}
             {pendingHere.map((r) => (
               <ApprovalCard key={r.id} team={team} request={r} />
             ))}
