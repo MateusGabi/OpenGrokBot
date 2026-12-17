@@ -1,3 +1,4 @@
+import { canRead } from '../shared/visibility.js'
 import type { Agent, Conversation, Team } from '../shared/types.js'
 
 export const SKIP_TOKEN = '[skip]'
@@ -95,6 +96,9 @@ export function buildTurnPrompt(team: Team, conversation: Conversation, agent: A
   const skipped = fresh.length - window.length
   const lines = window.map((m) => {
     const who = m.authorId === 'routine' ? 'Routine' : (names.get(m.authorId) ?? m.authorId)
+    // MGM-279: a restricted reply is a visible notification for everyone outside its
+    // audience, never readable content.
+    if (!canRead(m, agent.id)) return `[${who}]: (restricted reply — you can see that it was sent, but its content is hidden from you)`
     const quote = m.replyTo ? `(replying to ${names.get(m.replyTo.authorId) ?? m.replyTo.authorId}: "${m.replyTo.excerpt}") ` : ''
     const files = m.attachments?.length ? `\n(attached files: ${m.attachments.map((a) => a.path).join(', ')} — read them with your tools)` : ''
     return `[${who}${m.authorId === agent.id ? ' (you)' : ''}]: ${quote}${m.text}${files}`

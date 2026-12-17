@@ -220,6 +220,12 @@ export interface Message {
   usage?: MessageUsage
   attachments?: Attachment[]
   replyTo?: { messageId: string; authorId: string; excerpt: string }
+  /**
+   * A group reply with restricted visibility (MGM-279). When present, only these members
+   * (always including the owner) and the author read the full text; everyone else gets a
+   * notification without the content. DMs and ordinary group posts have no `visibleTo`.
+   */
+  visibleTo?: string[]
   /** A rest announcement for a transient failure, not a turn outcome (MGM-273). */
   resting?: boolean
   /** Present while this turn is waiting for a provider slot (MGM-274). */
