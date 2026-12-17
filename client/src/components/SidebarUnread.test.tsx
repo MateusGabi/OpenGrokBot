@@ -69,13 +69,11 @@ function render(conversations: Conversation[]): string {
     working: new Map(),
     approvals: [],
     readTick: 0,
-    tasks: [],
     onSelect: () => {},
     onMenu: () => {},
     onSettings: () => {},
     onNewChat: () => {},
     onSearch: () => {},
-    onOpenTask: () => {},
     theme: 'dark',
     onToggleTheme: () => {},
   }

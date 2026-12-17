@@ -5,7 +5,7 @@ import { createElement, type ReactElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { AppState, BackgroundTask, Conversation, Team, UsageSummary } from '../../../shared/types'
 import { initialState, reducer } from '../state'
-import { Sidebar } from './Sidebar'
+import { ChatView } from './ChatView'
 import { TaskRow, TasksPanel } from './Tasks'
 
 const team = {
@@ -159,42 +159,47 @@ test('an update patches the item in place instead of adding a second one', () =>
 
 const conversation: Conversation = { id: 'dm-ana', kind: 'dm', name: '', memberIds: ['user', 'ana'], messages: [], sessions: {} }
 
-function renderSidebar(tasks: BackgroundTask[]): string {
-  return renderToStaticMarkup(
-    createElement(Sidebar, {
-      team,
-      conversations: [conversation],
-      activeId: 'dm-ana',
-      busy: new Set<string>(),
-      working: new Map(),
-      approvals: [],
-      readTick: 0,
-      tasks,
-      onSelect: () => {},
-      onMenu: () => {},
-      onSettings: () => {},
-      onNewChat: () => {},
-      onSearch: () => {},
-      onOpenTask: () => {},
-      theme: 'dark',
-      onToggleTheme: () => {},
-    }),
-  )
+/** The info panel reads `window.desktop`; there is none in Node, so stub one out for the render. */
+function renderChatView(tasks: BackgroundTask[], onOpenTask: (task: BackgroundTask) => void = () => {}): string {
+  const originalWindow = Object.getOwnPropertyDescriptor(globalThis, 'window')
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: { desktop: undefined } })
+  try {
+    return renderToStaticMarkup(
+      createElement(ChatView, {
+        team,
+        conversation,
+        typing: new Set<string>(),
+        usage: emptyUsage,
+        approvals: [],
+        tasks,
+        jumpTo: null,
+        onEditAgent: () => {},
+        onReply: () => {},
+        onOpenTask,
+        profileOpen: false,
+      }),
+    )
+  } finally {
+    if (originalWindow) Object.defineProperty(globalThis, 'window', originalWindow)
+    else delete (globalThis as { window?: unknown }).window
+  }
 }
 
-test('the tasks sit in the sidebar, below the chats and above the footer', () => {
-  const html = renderSidebar([task()])
-  assert.match(html, /<aside class="sidebar">/, 'expected the sidebar')
-  const navEnd = html.indexOf('</nav>')
-  const tasks = html.indexOf('>Tarefas em andamento</h2>')
-  const footer = html.indexOf('class="sidebar-bottom"')
-  assert.ok(navEnd >= 0, 'the sidebar keeps its conversation list')
-  assert.ok(tasks > navEnd, 'the tasks panel starts below the conversation list')
-  assert.ok(tasks < footer, 'the tasks panel sits above the settings/user footer')
+test('the tasks sit below Members in the right-hand info panel', () => {
+  const html = renderChatView([task()])
+  assert.match(html, /<aside class="info-panel">/, 'expected the right-hand info panel')
+  const panelStart = html.indexOf('<aside class="info-panel">')
+  const panelEnd = html.indexOf('</aside>', panelStart)
+  const members = html.indexOf('<h2>Members</h2>', panelStart)
+  const tasks = html.indexOf('>Tarefas em andamento</h2>', panelStart)
+  assert.ok(members >= 0, 'the panel keeps its member list')
+  assert.ok(tasks > members, 'the tasks panel starts below the Members block')
+  assert.ok(tasks < panelEnd, 'the tasks panel lives inside the right-hand panel, before it closes')
 })
 
-test('with nothing running the sidebar carries no tasks section', () => {
-  const html = renderSidebar([])
-  assert.match(html, /<aside class="sidebar">/)
+test('with nothing running the right-hand panel carries no tasks section', () => {
+  const html = renderChatView([])
+  assert.match(html, /<aside class="info-panel">/)
+  assert.match(html, /<h2>Members<\/h2>/)
   assert.doesNotMatch(html, /Tarefas em andamento/)
 })
