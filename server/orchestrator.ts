@@ -14,7 +14,7 @@ import { isTransientTurnError } from './resilience.js'
 import type { Store } from './store.js'
 import { summarizeUsage } from './usage.js'
 import { replyReaders } from '../shared/visibility.js'
-import type { Agent, Attachment, Conversation, Message, ProviderDef, ProviderQueueState, RestingState, Routine, Team } from '../shared/types.js'
+import type { Agent, Attachment, BackgroundTask, Conversation, Message, ProviderDef, ProviderQueueState, RestingState, Routine, Team } from '../shared/types.js'
 
 interface RoundState {
   running: boolean
@@ -34,6 +34,8 @@ export interface OrchestratorOptions {
   runTurn?: typeof runAgentTurn
   /** Test seam for the break lengths. Defaults to 30 s, 2 min, 5 min. */
   restPausesMs?: readonly number[]
+  /** Test seam for how long finished tasks stay in the panel. Defaults to 30 s. */
+  taskLingerMs?: number
   /**
    * MGM-277: called once when a local keyword detector finds a recurring request.
    * Returns whether a new pending_review routine was created. Synchronous on purpose:
@@ -45,8 +47,38 @@ export interface OrchestratorOptions {
 /** MGM-273: one pause for each retry, 30 s → 2 min → 5 min. */
 export const REST_PAUSES_MS = [30_000, 120_000, 300_000] as const
 
+/** How long finished tasks stay in the panel after the last active one ends (MGM-280). */
+export const TASK_LINGER_MS = 30_000
+/** Most tasks the panel holds at once; older finished ones make room for new turns. */
+export const MAX_TASKS = 12
+
 const RESTING_LINE = 'ufa, cansei. Descansando um pouco aqui.'
 const AUTH_ERROR = /401|403|auth|expired|revoked|not signed in/i
+const ANSI_ESCAPE = /\u001b\[[0-9;]*m/g
+/** Lines a stack trace adds: "    at foo (file:1:2)", node internals, bare paths. */
+const STACK_FRAME = /^\s*at\s|node:internal|\(internal\/|\bhttps?:\/\/\S+:\d+:\d+|^\s*(?:[A-Za-z]:\\|\/)\S*:\d+:\d+\s*$/
+
+/** First non-empty line of a text, whitespace collapsed and capped with an ellipsis. */
+export function firstLine(text: string, max: number): string {
+  const line =
+    text
+      .replace(ANSI_ESCAPE, '')
+      .split('\n')
+      .map((l) => l.replace(/\s+/g, ' ').trim())
+      .find((l) => l.length > 0) ?? ''
+  return line.length > max ? `${line.slice(0, max - 1).trimEnd()}…` : line
+}
+
+/** A short, stack-trace-free description of a failed turn (MGM-280). */
+export function taskError(error: string): string {
+  const lines = error
+    .replace(ANSI_ESCAPE, '')
+    .split('\n')
+    .map((l) => l.replace(/\s+/g, ' ').trim())
+    .filter((l) => l.length > 0)
+  const line = (lines.find((l) => !STACK_FRAME.test(l)) ?? 'The turn failed.').replace(/^⚠️\s*/, '')
+  return line.length > 140 ? `${line.slice(0, 139).trimEnd()}…` : line
+}
 
 /**
  * Decide who speaks first for an owner message without the router (DMs, mentions, the
@@ -103,7 +135,11 @@ export interface PostOptions {
 export class Orchestrator {
   private readonly rounds = new Map<string, RoundState>()
   private readonly rests = new Map<string, RestingTurn>()
+  /** Turns this session has run, as the tasks panel sees them (MGM-280). */
+  private readonly taskList: BackgroundTask[] = []
+  private taskRetireTimer: NodeJS.Timeout | null = null
   private readonly pauses: readonly number[]
+  private readonly taskLingerMs: number
   private readonly isTransient: (error: string) => boolean
   private readonly runProvider: typeof runAgentTurn
   private readonly suggestRoutine: OrchestratorOptions['suggestRoutine']
@@ -119,9 +155,15 @@ export class Orchestrator {
     options: OrchestratorOptions = {},
   ) {
     this.pauses = options.restPausesMs ?? REST_PAUSES_MS
+    this.taskLingerMs = options.taskLingerMs ?? TASK_LINGER_MS
     this.isTransient = options.isTransientError ?? isTransientTurnError
     this.runProvider = options.runTurn ?? runAgentTurn
     this.suggestRoutine = options.suggestRoutine
+  }
+
+  /** Turns the tasks panel should show right now, in the order they started. */
+  taskStates(): BackgroundTask[] {
+    return this.taskList.map((t) => ({ ...t, ...(t.queue ? { queue: { ...t.queue } } : {}) }))
   }
 
   isBusy(conversationId: string): boolean {
@@ -329,7 +371,15 @@ export class Orchestrator {
       const routineNote = first ? this.routineNote(conversation, job.message, agent) : undefined
       const note = first ? [baseNote, routineNote].filter((n): n is string => Boolean(n)).join('\n\n') || undefined : undefined
       first = false
-      const reply = await this.turn(conversationId, agent, signal, note)
+      const task = this.startTask(conversationId, agent, job.message.text)
+      let reply = ''
+      try {
+        reply = await this.turn(conversationId, agent, signal, note, task)
+      } catch (err) {
+        this.updateTask(task, { status: 'error', finishedAt: Date.now(), detail: taskError(err instanceof Error ? err.message : String(err)), queue: null })
+        this.scheduleTaskRetire()
+        throw err
+      }
       if (reply) spoke.add(agent.id)
       if (!reply) continue
       for (const m of findMentions(reply, members, agent.id)) {
@@ -365,9 +415,12 @@ export class Orchestrator {
   }
 
   /** Runs one agent turn, streaming into a message. Returns the final text ('' if skipped/error). */
-  private async turn(conversationId: string, agent: Agent, signal: AbortSignal, note?: string, restCycle = 0): Promise<string> {
+  private async turn(conversationId: string, agent: Agent, signal: AbortSignal, note: string | undefined, task: BackgroundTask, restCycle = 0): Promise<string> {
     const conversation = this.store.get(conversationId)
-    if (!conversation) return ''
+    if (!conversation) {
+      this.removeTask(task.id)
+      return ''
+    }
     const team = this.getTeam()
     const provider = team.providers[agent.provider] ?? FALLBACK_PROVIDER
     const message: Message = {
@@ -388,8 +441,9 @@ export class Orchestrator {
       emit({ type: 'message:start', message })
     }
 
-    /** Keep the bubble's meta line in sync with the provider queue. */
+    /** Keep the bubble's meta line and the panel's task in sync with the provider queue. */
     const setQueue = (queue: ProviderQueueState | null): void => {
+      this.updateTask(task, queue ? { status: 'queued', queue } : { status: task.status === 'queued' ? 'running' : task.status, queue: null })
       if (queue) {
         message.queue = queue
         start()
@@ -423,11 +477,13 @@ export class Orchestrator {
         onQueue: setQueue,
         onDelta: (delta) => {
           start()
+          if (task.status === 'queued') this.updateTask(task, { status: 'running', queue: null, detail: '' })
           message.text += delta
           emit({ type: 'message:delta', conversationId, messageId: message.id, delta })
         },
         onActivity: (line) => {
           start()
+          this.updateTask(task, { status: 'running', queue: null, detail: firstLine(line, 120) })
           message.activity?.push(line)
           emit({ type: 'message:activity', conversationId, messageId: message.id, line })
         },
@@ -462,7 +518,7 @@ export class Orchestrator {
     if (result.error && /session|resume|not found|No conversation found|thread/i.test(result.error) && sessionId) {
       // The stored session is gone (e.g. transcript deleted). Forget it and retry once fresh.
       this.store.clearSession(conversationId, sessionKey)
-      if (!started) return this.turn(conversationId, agent, signal, note, restCycle)
+      if (!started) return this.turn(conversationId, agent, signal, note, task, restCycle)
     }
 
     const usagePatch = result.usage ? { usage: result.usage } : {}
@@ -478,21 +534,30 @@ export class Orchestrator {
       const cycle = restCycle + 1
       const pause = this.pauses[restCycle] ?? 0
       const resting: RestingState = { conversationId, agentId: agent.id, until: Date.now() + pause, cycle, maxCycles: this.pauses.length }
+      this.updateTask(task, { status: 'queued', queue: null, detail: `Descansando antes de tentar de novo (${cycle}/${this.pauses.length})` })
       start()
       const done = this.store.updateMessage(conversationId, message.id, { text: RESTING_LINE, status: 'done', resting: true, ...usagePatch }) ?? { ...message, text: RESTING_LINE, status: 'done' as const }
       emit({ type: 'message:done', message: done })
       this.emitUsage()
       const woke = await this.rest(resting, pause, signal)
-      if (!woke) return ''
+      if (!woke) {
+        this.removeTask(task.id)
+        return ''
+      }
       // The employee may have been removed from the chat while resting.
-      if (!this.store.get(conversationId)?.memberIds.includes(agent.id)) return ''
-      return this.turn(conversationId, agent, signal, note, cycle)
+      if (!this.store.get(conversationId)?.memberIds.includes(agent.id)) {
+        this.removeTask(task.id)
+        return ''
+      }
+      return this.turn(conversationId, agent, signal, note, task, cycle)
     }
 
     if (result.error) {
       start()
       const text = message.text.trim().length > 0 ? message.text : `⚠️ ${result.error}`
       const done = this.store.updateMessage(conversationId, message.id, { text, status: 'error', ...usagePatch }) ?? { ...message, text, status: 'error' as const }
+      this.updateTask(task, { status: 'error', finishedAt: Date.now(), detail: taskError(result.error), queue: null })
+      this.scheduleTaskRetire()
       emit({ type: 'message:done', message: done })
       this.emitUsage()
       return ''
@@ -500,6 +565,7 @@ export class Orchestrator {
 
     if (result.text.length === 0) {
       // The agent chose to skip. Keep the cost on the books but drop the bubble.
+      this.removeTask(task.id)
       if (started) {
         this.store.removeMessage(conversationId, message.id)
         emit({ type: 'message:remove', conversationId, messageId: message.id })
@@ -512,6 +578,8 @@ export class Orchestrator {
     start()
     const attachments = collectAttachments(result.text, message.activity ?? [], this.allowedFile)
     const done = this.store.updateMessage(conversationId, message.id, { text: result.text, status: 'done', ...usagePatch, ...(attachments.length ? { attachments } : {}) }) ?? { ...message, text: result.text, status: 'done' as const }
+    this.updateTask(task, { status: 'done', finishedAt: Date.now(), detail: firstLine(result.text, 140), messageId: message.id, queue: null })
+    this.scheduleTaskRetire()
     emit({ type: 'message:done', message: done })
     this.emitUsage()
     return result.text
@@ -562,6 +630,84 @@ export class Orchestrator {
     for (const turn of [...this.rests.values()]) {
       if (turn.state.conversationId === conversationId) turn.wake()
     }
+  }
+
+  // ---- tasks panel (MGM-280) ----
+
+  /** A turn is about to start: the panel gets an item before the provider is called. */
+  private startTask(conversationId: string, agent: Agent, request: string): BackgroundTask {
+    this.cancelTaskRetire()
+    const task: BackgroundTask = {
+      id: randomUUID(),
+      conversationId,
+      agentId: agent.id,
+      title: firstLine(request, 80) || `${agent.name} is working`,
+      status: 'queued',
+      startedAt: Date.now(),
+      detail: '',
+    }
+    this.taskList.push(task)
+    this.trimTasks()
+    this.emitTask(task)
+    return task
+  }
+
+  /** Patch a live task and tell every open client. `queue: null` clears a stale wait. */
+  private updateTask(task: BackgroundTask, patch: Partial<Omit<BackgroundTask, 'queue'>> & { queue?: ProviderQueueState | null }): void {
+    const { queue, ...rest } = patch
+    Object.assign(task, rest)
+    if (queue === null) delete task.queue
+    else if (queue) task.queue = queue
+    this.emitTask(task)
+  }
+
+  private emitTask(task: BackgroundTask): void {
+    emit({ type: 'task:update', task: { ...task, ...(task.queue ? { queue: { ...task.queue } } : {}) } })
+  }
+
+  /** A turn that never produced a visible answer leaves no item behind. */
+  private removeTask(id: string): void {
+    const index = this.taskList.findIndex((t) => t.id === id)
+    if (index === -1) return
+    this.taskList.splice(index, 1)
+    emit({ type: 'tasks:remove', ids: [id] })
+    this.scheduleTaskRetire()
+  }
+
+  /** Keep the panel short: the oldest finished tasks make room for new turns. */
+  private trimTasks(): void {
+    const dropped: string[] = []
+    while (this.taskList.length > MAX_TASKS) {
+      const index = this.taskList.findIndex((t) => t.status === 'done' || t.status === 'error')
+      if (index === -1) break
+      dropped.push(...this.taskList.splice(index, 1).map((t) => t.id))
+    }
+    if (dropped.length > 0) emit({ type: 'tasks:remove', ids: dropped })
+  }
+
+  /**
+   * The panel is transient: once every turn has finished, the completed items linger
+   * only long enough to be read, then disappear and take the panel with them.
+   */
+  private scheduleTaskRetire(): void {
+    if (this.taskList.length === 0 || this.taskList.some((t) => t.status === 'queued' || t.status === 'running')) {
+      this.cancelTaskRetire()
+      return
+    }
+    if (this.taskRetireTimer) return
+    this.taskRetireTimer = setTimeout(() => {
+      this.taskRetireTimer = null
+      const ids = this.taskList.map((t) => t.id)
+      this.taskList.length = 0
+      if (ids.length > 0) emit({ type: 'tasks:remove', ids })
+    }, this.taskLingerMs)
+    this.taskRetireTimer.unref?.()
+  }
+
+  private cancelTaskRetire(): void {
+    if (!this.taskRetireTimer) return
+    clearTimeout(this.taskRetireTimer)
+    this.taskRetireTimer = null
   }
 
   private emitUsage(): void {

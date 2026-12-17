@@ -1,4 +1,4 @@
-import type { AccountStatus, AppState, ApprovalRequest, Conversation, Message, RestingState, Routine, ServerEvent, Team, UsageSummary } from '../../shared/types'
+import type { AccountStatus, AppState, ApprovalRequest, BackgroundTask, Conversation, Message, RestingState, Routine, ServerEvent, Team, UsageSummary } from '../../shared/types'
 
 export interface UiState {
   team: Team | null
@@ -11,6 +11,7 @@ export interface UiState {
   routines: Routine[]
   approvals: ApprovalRequest[]
   resting: RestingState[]
+  tasks: BackgroundTask[]
 }
 
 export type Action =
@@ -31,6 +32,7 @@ export const initialState: UiState = {
   routines: [],
   approvals: [],
   resting: [],
+  tasks: [],
 }
 
 function patchConversation(state: UiState, id: string, fn: (c: Conversation) => Conversation): UiState {
@@ -60,6 +62,7 @@ export function reducer(state: UiState, action: Action): UiState {
         routines: action.state.routines ?? [],
         approvals: action.state.approvals ?? [],
         resting: action.state.resting ?? [],
+        tasks: action.state.tasks ?? [],
       }
     case 'event': {
       const ev = action.event
@@ -124,6 +127,12 @@ export function reducer(state: UiState, action: Action): UiState {
           }
         case 'resting:end':
           return { ...state, resting: state.resting.filter((r) => !(r.conversationId === ev.conversationId && r.agentId === ev.agentId)) }
+        case 'task:update': {
+          const known = state.tasks.some((t) => t.id === ev.task.id)
+          return { ...state, tasks: known ? state.tasks.map((t) => (t.id === ev.task.id ? ev.task : t)) : [...state.tasks, ev.task] }
+        }
+        case 'tasks:remove':
+          return { ...state, tasks: state.tasks.filter((t) => !ev.ids.includes(t.id)) }
         default:
           return state
       }
