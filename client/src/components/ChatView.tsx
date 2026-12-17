@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { ApprovalRequest, BackgroundTask, Conversation, Message, RestingState, Team, UsageSummary } from '../../../shared/types'
+import type { ApprovalRequest, Conversation, Message, RestingState, Team, UsageSummary } from '../../../shared/types'
 import { formatCost, formatDuration, formatTokens, modelLabel } from '../format'
 import { conversationAvatars, conversationTitle, personFor, type Person } from '../people'
 import { ApprovalCard } from './Approval'
@@ -8,7 +8,6 @@ import { CopyMessageButton } from './CopyMessageButton'
 import type { ReplyTarget } from './Composer'
 import { AttachmentList, attachmentFromPath, producedFiles } from './Preview'
 import { RichText } from './RichText'
-import { TasksPanel } from './Tasks'
 
 interface ChatViewProps {
   team: Team
@@ -17,12 +16,9 @@ interface ChatViewProps {
   resting?: RestingState[]
   usage: UsageSummary
   approvals: ApprovalRequest[]
-  /** Turns running or just finished, across every conversation (MGM-280). */
-  tasks?: BackgroundTask[]
   jumpTo: string | null
   onEditAgent: (id: string) => void
   onReply: (target: ReplyTarget) => void
-  onOpenTask?: (task: BackgroundTask) => void
   profileOpen: boolean
 }
 
@@ -74,12 +70,10 @@ function WindowControls() {
   )
 }
 
-export function ChatView({ team, conversation, typing, resting, usage, approvals, tasks, jumpTo, onEditAgent, onReply, onOpenTask, profileOpen }: ChatViewProps) {
+export function ChatView({ team, conversation, typing, resting, usage, approvals, jumpTo, onEditAgent, onReply, profileOpen }: ChatViewProps) {
   const scroller = useRef<HTMLDivElement | null>(null)
   const pinned = useRef(true)
   const [showInfo, setShowInfo] = useState(true)
-  const runningTasks = tasks ?? []
-  const hasTasks = runningTasks.length > 0
   const groups = groupMessages(conversation.messages)
   const typingPeople = [...typing].filter((id) => !conversation.messages.some((m) => m.authorId === id && m.status === 'streaming')).map((id) => personFor(team, id))
   const pendingHere = approvals.filter((a) => a.conversationId === conversation.id)
@@ -110,11 +104,6 @@ export function ChatView({ team, conversation, typing, resting, usage, approvals
     const t = setTimeout(() => el.classList.remove('is-highlight'), 2000)
     return () => clearTimeout(t)
   }, [jumpTo])
-
-  // The tasks panel opens itself the moment a turn starts (MGM-280).
-  useEffect(() => {
-    if (hasTasks) setShowInfo(true)
-  }, [hasTasks])
 
   const onScroll = () => {
     const el = scroller.current
@@ -224,7 +213,6 @@ export function ChatView({ team, conversation, typing, resting, usage, approvals
                   </button>
                 )
               })}
-            <TasksPanel team={team} tasks={runningTasks} onOpen={(task) => onOpenTask?.(task)} />
           </aside>
         )}
       </div>

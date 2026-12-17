@@ -201,11 +201,19 @@ export function App() {
         working={state.typing}
         approvals={state.approvals}
         readTick={readTick}
+        tasks={state.tasks}
         onSelect={setActiveId}
         onMenu={(id, x, y) => setMenu({ conversationId: id, x, y })}
         onSettings={() => setSettings('general')}
         onNewChat={() => setChatEditor(null)}
         onSearch={() => setSearch(true)}
+        onOpenTask={(task) => {
+          setActiveId(task.conversationId)
+          if (task.messageId) {
+            setJumpTo(task.messageId)
+            setTimeout(() => setJumpTo(task.messageId ?? null), 50)
+          }
+        }}
         theme={theme}
         onToggleTheme={toggle}
       />
@@ -217,17 +225,9 @@ export function App() {
           resting={state.resting.filter((r) => r.conversationId === conversation.id)}
           usage={state.usage}
           approvals={state.approvals}
-          tasks={state.tasks}
           jumpTo={jumpTo}
           onEditAgent={(id) => setProfile(id)}
           onReply={setReplyTo}
-          onOpenTask={(task) => {
-            setActiveId(task.conversationId)
-            if (task.messageId) {
-              setJumpTo(task.messageId)
-              setTimeout(() => setJumpTo(task.messageId ?? null), 50)
-            }
-          }}
           profileOpen={profile !== undefined}
         />
         <Composer

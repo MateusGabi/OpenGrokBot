@@ -5,7 +5,7 @@ import { createElement, type ReactElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { AppState, BackgroundTask, Conversation, Team, UsageSummary } from '../../../shared/types'
 import { initialState, reducer } from '../state'
-import { ChatView } from './ChatView'
+import { Sidebar } from './Sidebar'
 import { TaskRow, TasksPanel } from './Tasks'
 
 const team = {
@@ -157,36 +157,44 @@ test('an update patches the item in place instead of adding a second one', () =>
 
 /* ---------- where it lives ---------- */
 
-test('the tasks sit in the right-hand panel, right below Members', (t) => {
-  // ChatView draws the desktop window controls from `window`; Node has none.
-  const original = Object.getOwnPropertyDescriptor(globalThis, 'window')
-  Object.defineProperty(globalThis, 'window', { configurable: true, value: {} })
-  t.after(() => {
-    if (original) Object.defineProperty(globalThis, 'window', original)
-    else delete (globalThis as { window?: unknown }).window
-  })
+const conversation: Conversation = { id: 'dm-ana', kind: 'dm', name: '', memberIds: ['user', 'ana'], messages: [], sessions: {} }
 
-  const conversation: Conversation = { id: 'dm-ana', kind: 'dm', name: '', memberIds: ['user', 'ana'], messages: [], sessions: {} }
-  const html = renderToStaticMarkup(
-    createElement(ChatView, {
+function renderSidebar(tasks: BackgroundTask[]): string {
+  return renderToStaticMarkup(
+    createElement(Sidebar, {
       team,
-      conversation,
-      typing: new Set<string>(),
-      resting: [],
-      usage: emptyUsage,
+      conversations: [conversation],
+      activeId: 'dm-ana',
+      busy: new Set<string>(),
+      working: new Map(),
       approvals: [],
-      tasks: [task()],
-      jumpTo: null,
-      onEditAgent: () => {},
-      onReply: () => {},
+      readTick: 0,
+      tasks,
+      onSelect: () => {},
+      onMenu: () => {},
+      onSettings: () => {},
+      onNewChat: () => {},
+      onSearch: () => {},
       onOpenTask: () => {},
-      profileOpen: false,
+      theme: 'dark',
+      onToggleTheme: () => {},
     }),
   )
-  const aside = html.slice(html.indexOf('class="info-panel"'))
-  assert.ok(aside.length > 0, 'expected the right-hand panel')
-  const members = aside.indexOf('>Members</h2>')
-  const tasks = aside.indexOf('>Tarefas em andamento</h2>')
-  assert.ok(members >= 0, 'Members keeps its heading')
-  assert.ok(tasks > members, 'the tasks panel starts below the Members section')
+}
+
+test('the tasks sit in the sidebar, below the chats and above the footer', () => {
+  const html = renderSidebar([task()])
+  assert.match(html, /<aside class="sidebar">/, 'expected the sidebar')
+  const navEnd = html.indexOf('</nav>')
+  const tasks = html.indexOf('>Tarefas em andamento</h2>')
+  const footer = html.indexOf('class="sidebar-bottom"')
+  assert.ok(navEnd >= 0, 'the sidebar keeps its conversation list')
+  assert.ok(tasks > navEnd, 'the tasks panel starts below the conversation list')
+  assert.ok(tasks < footer, 'the tasks panel sits above the settings/user footer')
+})
+
+test('with nothing running the sidebar carries no tasks section', () => {
+  const html = renderSidebar([])
+  assert.match(html, /<aside class="sidebar">/)
+  assert.doesNotMatch(html, /Tarefas em andamento/)
 })

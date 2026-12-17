@@ -775,12 +775,23 @@ label.btn input {
 .offices-status { max-width: 620px; margin: 0 auto; padding: 0 40px 20px; color: var(--danger-text); font-size: 12px; }
 
 
-/* ---------- MGM-280: tasks in progress in the right panel ---------- */
+/* ---------- MGM-280: tasks in progress in the sidebar ---------- */
 
 .tasks {
-  margin-top: 18px;
-  padding-top: 14px;
+  flex: none;
+  max-height: 45vh;
+  overflow-y: auto;
+  margin-top: 12px;
+  padding-top: 12px;
   border-top: 1px solid var(--border);
+}
+
+.tasks h2 {
+  margin: 0 0 10px;
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
 }
 
 .task-list {

@@ -1,11 +1,12 @@
 import { Fragment, useState } from 'react'
 import { CONVERSATION_SECTIONS, type ConversationSection } from '../../../shared/conversationSections'
-import type { ApprovalRequest, Conversation, Team } from '../../../shared/types'
+import type { ApprovalRequest, BackgroundTask, Conversation, Team } from '../../../shared/types'
 import { conversationAvatars, conversationTitle, formatTime, personFor, type Person } from '../people'
 import { sidebarList, useCollapsedSections } from '../sidebar'
 import type { Theme } from '../theme'
 import { lastRead } from '../unread'
 import { Avatar, AvatarCluster } from './Avatar'
+import { TasksPanel } from './Tasks'
 
 interface SidebarProps {
   team: Team
@@ -17,16 +18,20 @@ interface SidebarProps {
   approvals: ApprovalRequest[]
   /** Bumped by the parent whenever read markers change, so badges refresh. */
   readTick: number
+  /** Turns running or just finished, across every conversation (MGM-280). */
+  tasks: BackgroundTask[]
   onSelect: (id: string) => void
   onMenu: (conversationId: string, x: number, y: number) => void
   onSettings: () => void
   onNewChat: () => void
   onSearch: () => void
+  /** Opens the conversation an item belongs to, at its answer when there is one. */
+  onOpenTask: (task: BackgroundTask) => void
   theme: Theme
   onToggleTheme: () => void
 }
 
-export function Sidebar({ team, conversations, activeId, busy, working, approvals, readTick, onSelect, onMenu, onSettings, onNewChat, onSearch, theme, onToggleTheme }: SidebarProps) {
+export function Sidebar({ team, conversations, activeId, busy, working, approvals, readTick, tasks, onSelect, onMenu, onSettings, onNewChat, onSearch, onOpenTask, theme, onToggleTheme }: SidebarProps) {
   const [q, setQ] = useState('')
   const [showHidden, setShowHidden] = useState(false)
   const [collapsed, toggleSection] = useCollapsedSections()
@@ -130,6 +135,7 @@ export function Sidebar({ team, conversations, activeId, busy, working, approval
         )}
         {showHidden && hidden.map(row)}
       </nav>
+      <TasksPanel team={team} tasks={tasks} onOpen={onOpenTask} />
       <div className="sidebar-bottom">
         <button type="button" className="sidebar-item" onClick={onSettings}>
           <span className="sidebar-item-icon">
