@@ -34,7 +34,7 @@ test('loadOffices cria o entry default a partir do team.json existente', (t) => 
   assert.equal(readFileSync(teamFile, 'utf8'), original)
 })
 
-test('createOffice gera slug, um único Bot e a mensagem de apresentação', async (t) => {
+test('createOffice gera slug, um único Launch Bot e a mensagem de apresentação', async (t) => {
   const root = makeRoot(t)
   const a = await offices.createOffice(root, 'Clientê ACME')
   assert.equal(a.id, 'cliente-acme')
@@ -45,7 +45,8 @@ test('createOffice gera slug, um único Bot e a mensagem de apresentação', asy
   const team = JSON.parse(readFileSync(path.join(a.dir, 'team.json'), 'utf8'))
   assert.equal(team.agents.length, 1)
   assert.equal(team.agents[0].id, 'bot')
-  assert.equal(team.agents[0].name, 'Bot')
+  assert.equal(team.agents[0].name, 'Launch Bot')
+  assert.doesNotMatch(readFileSync(path.join(a.dir, 'team.json'), 'utf8'), /khaled|fortune\s*code/i)
 
   const groupFile = path.join(a.dir, 'data', 'conversations', 'group.json')
   assert.ok(existsSync(groupFile))
@@ -57,11 +58,37 @@ test('createOffice gera slug, um único Bot e a mensagem de apresentação', asy
   assert.match(group.messages[0].text, /First suggestion/)
   assert.match(group.messages[0].text, /provider and a model connected/)
   assert.match(group.messages[0].text, /API key exclusive to this office/)
+  assert.match(group.messages[0].text, /I'm Launch Bot/)
   assert.match(group.messages[0].text, /first Employee/i)
   assert.match(team.agents[0].personality, /provider and a model connected/)
 
   const b = await offices.createOffice(root, 'Beta')
   assert.notEqual(b.port, a.port)
+})
+
+test('seedDefaultOffice cria o primeiro escritório limpo e não sobrescreve um team existente', (t) => {
+  const root = makeRoot(t)
+  const teamFile = path.join(root, 'team.json')
+  const dataDir = path.join(root, 'data')
+
+  assert.equal(offices.seedDefaultOffice(teamFile, dataDir, 'Acme'), true)
+
+  const team = JSON.parse(readFileSync(teamFile, 'utf8'))
+  assert.equal(team.company, 'Acme')
+  assert.equal(team.agents.length, 1)
+  assert.equal(team.agents[0].id, 'bot')
+  assert.equal(team.agents[0].name, 'Launch Bot')
+
+  const group = JSON.parse(readFileSync(path.join(dataDir, 'conversations', 'group.json'), 'utf8'))
+  assert.equal(group.name, 'Team')
+  assert.deepEqual(group.memberIds, ['user', 'bot'])
+  assert.match(group.messages[0].text, /I'm Launch Bot/)
+  assert.match(group.messages[0].text, /Settings → Providers/)
+
+  const original = '{"company":"Keep me"}\n'
+  writeFileSync(teamFile, original)
+  assert.equal(offices.seedDefaultOffice(teamFile, dataDir, 'Other'), false)
+  assert.equal(readFileSync(teamFile, 'utf8'), original)
 })
 
 test('nomes de exibição duplicados são recusados', async (t) => {

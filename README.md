@@ -88,7 +88,7 @@ npm run desktop        # desktop window (Electron)
 # or:  npm start       # then open http://127.0.0.1:4310
 ```
 
-First start copies `team.example.json` to `team.json`. Open Settings → General to set your name, company and workspace folder, then say hi to the team.
+First start seeds a clean office with a single employee, **Launch Bot**. It introduces itself in the Team chat, points you to **Settings → Providers**, and asks which employee to create first. Open Settings → General to set your name, company and workspace folder.
 
 > Windows note: if `node_modules/electron/dist` has no `electron.exe` after install, unzip the cached `electron-v*-win32-x64.zip` from `%LOCALAPPDATA%\electron\Cache\<hash>\` into that folder and write `electron.exe` into `node_modules/electron/path.txt`. The `npm run desktop` launcher also strips `ELECTRON_RUN_AS_NODE`, which VS Code terminals export.
 
@@ -230,7 +230,7 @@ offices/<id>/team.json     # that office's company
 offices/<id>/data/         # conversations, memory, uploads, routines
 ```
 
-A new office starts with a single employee named **Bot**. Its first suggestion in the team chat is to check that the office has a provider and model connected under **Settings → Providers**; if none is active, it tells you to configure a provider or add an API key exclusive to that office (offices do not share keys). Only then does it ask which employee to create first and what that employee should do. No starter team to delete.
+A new office starts with a single employee named **Launch Bot**. Its first suggestion in the team chat is to check that the office has a provider and model connected under **Settings → Providers**; if none is active, it tells you to configure a provider or add an API key exclusive to that office (offices do not share keys). Only then does it ask which employee to create first and what that employee should do. No starter team to delete.
 
 `remove` only unregisters an office; use `npm run office -- remove <id> --delete-data` (or the second confirmation in the manager) to delete its files permanently. The old manual way still works too — `PORT=4399 OPENGROKBOT_TEAM=demo-team.json OPENGROKBOT_DATA=demo-data npm start` runs a second office without registering it.
 

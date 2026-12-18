@@ -1,7 +1,7 @@
 import express from 'express'
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Account } from './account.js'
@@ -9,6 +9,7 @@ import { Approvals } from './approvals.js'
 import { CRON_PRESETS, nextRun } from './cron.js'
 import { emit, subscribe } from './events.js'
 import { mimeOf } from './files.js'
+import { seedFirstRun } from './firstRun.js'
 import { Memory } from './memory.js'
 import { Orchestrator } from './orchestrator.js'
 import { providerStatuses } from './providers/index.js'
@@ -34,8 +35,8 @@ if (HOST !== '127.0.0.1' && HOST !== 'localhost' && !TOKEN) {
 
 /** OPENGROKBOT_TEAM / OPENGROKBOT_DATA let you run a second, separate office (demos, tests) from the same install. */
 const teamFile = process.env.OPENGROKBOT_TEAM ? path.resolve(process.env.OPENGROKBOT_TEAM) : path.join(root, 'team.json')
-if (!existsSync(teamFile)) copyFileSync(path.join(root, 'team.example.json'), teamFile)
 const dataDir = process.env.OPENGROKBOT_DATA ? path.resolve(process.env.OPENGROKBOT_DATA) : path.join(root, 'data')
+seedFirstRun(teamFile, dataDir, root)
 const uploadsDir = path.join(dataDir, 'uploads')
 mkdirSync(uploadsDir, { recursive: true })
 let team = loadTeam(teamFile)
