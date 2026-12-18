@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { EFFORTS, MODELS, MODEL_SUGGESTIONS, PERMISSION_MODES, PROVIDER_KINDS, SHAPES, TOOLS } from '../../../shared/catalog'
+import { CREATION_SHAPES, EFFORTS, EYE_STYLES, MODELS, MODEL_SUGGESTIONS, PERMISSION_MODES, PROVIDER_KINDS, SHAPES, TOOLS } from '../../../shared/catalog'
 import type { Agent, ApprovalPolicy, AvatarShape, Effort, PermissionMode, ProviderKind, ProviderStatus, Team, UsageTotals } from '../../../shared/types'
 import { createAgent, deleteAgent, duplicateAgent, getMemory, providerStatuses, putMemory, updateAgent } from '../api'
 import { formatCost, formatTokens } from '../format'
@@ -24,6 +24,7 @@ function blank(team: Team): Agent {
     role: '',
     color: PALETTE[team.agents.length % PALETTE.length] ?? '#2f7ef5',
     shape: 'blob',
+    eyes: 'pill',
     provider: 'claude',
     model: 'claude-opus-5',
     effort: 'medium',
@@ -76,6 +77,7 @@ export function Profile({ team, agentId, usage, onClose, onSaved }: ProfileProps
 
   const provider = team.providers[draft.provider] ?? team.providers.claude
   const kind = provider?.kind ?? 'claude'
+  const shapeOptions = existing ? SHAPES : CREATION_SHAPES
   const status = statuses.find((s) => s.id === draft.provider)
   const modelOptions = [...new Set([...(provider?.models ?? []), ...(status?.models ?? []), ...MODEL_SUGGESTIONS[kind]])]
   const availableTools = TOOLS.filter((t) => t.kinds.includes(kind))
@@ -201,9 +203,24 @@ export function Profile({ team, agentId, usage, onClose, onSaved }: ProfileProps
               ))}
             </div>
             <div className="shapes">
-              {SHAPES.map((s) => (
+              {shapeOptions.map((s) => (
                 <button key={s} type="button" className={`shape${draft.shape === s ? ' is-active' : ''}`} onClick={() => set('shape', s as AvatarShape)} aria-label={s}>
                   <Avatar person={{ ...preview, agent: { ...draft, shape: s as AvatarShape } }} size={30} />
+                </button>
+              ))}
+            </div>
+            <span>Eyes</span>
+            <div className="shapes">
+              {EYE_STYLES.map((e) => (
+                <button
+                  key={e.id}
+                  type="button"
+                  className={`shape${(draft.eyes ?? 'pill') === e.id ? ' is-active' : ''}`}
+                  onClick={() => set('eyes', e.id)}
+                  aria-label={`Eyes: ${e.label}`}
+                  title={e.label}
+                >
+                  <Avatar person={{ ...preview, agent: { ...draft, eyes: e.id } }} size={30} />
                 </button>
               ))}
             </div>

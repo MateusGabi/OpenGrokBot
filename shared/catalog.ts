@@ -1,4 +1,4 @@
-import type { AvatarShape, Effort, PermissionMode, ProviderDef, ProviderKind, RateLimitType } from './types.js'
+import type { AvatarEyes, AvatarShape, Effort, PermissionMode, ProviderDef, ProviderKind, RateLimitType } from './types.js'
 
 export const MODELS: { id: string; label: string; hint: string }[] = [
   { id: 'claude-opus-5', label: 'Opus 5', hint: 'Smartest. Best for the manager, developers and anything hard.' },
@@ -77,7 +77,32 @@ export const PERMISSION_MODES: { id: PermissionMode; label: string; hint: string
   { id: 'bypassPermissions', label: 'Bypass all', hint: 'Everything allowed. Use with care.' },
 ]
 
-export const SHAPES: AvatarShape[] = ['blob', 'round', 'triangle', 'hex', 'drop']
+/** Every shape the renderer knows. Triangle and hex stay for teams created before MGM-285. */
+export const SHAPES: AvatarShape[] = [
+  'blob',
+  'round',
+  'triangle',
+  'hex',
+  'drop',
+  'pebble',
+  'squircle',
+  'egg',
+  'capsule',
+  'cloud',
+  'barrel',
+  'bean',
+  'gumdrop',
+]
+
+/** Shapes offered when creating a new employee. Old teams keep triangle and hex. */
+export const CREATION_SHAPES: AvatarShape[] = SHAPES.filter((s) => s !== 'triangle' && s !== 'hex')
+
+export const EYE_STYLES: { id: AvatarEyes; label: string }[] = [
+  { id: 'pill', label: 'Pill' },
+  { id: 'tilted', label: 'Tilted' },
+  { id: 'happy', label: 'Happy' },
+  { id: 'shut', label: 'Shut' },
+]
 
 export const RATE_LIMIT_LABELS: Record<RateLimitType, string> = {
   five_hour: '5-hour window',

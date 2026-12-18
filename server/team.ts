@@ -1,11 +1,12 @@
 import { readFileSync, renameSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
-import { DEFAULT_PROVIDERS } from '../shared/catalog.js'
+import { DEFAULT_PROVIDERS, SHAPES } from '../shared/catalog.js'
 import type { Agent, AutoReviewRule, McpServerDef, ProviderDef, Skill, Team, TeamSettings } from '../shared/types.js'
 
 const PERMISSION_MODES = new Set(['default', 'acceptEdits', 'bypassPermissions', 'plan', 'dontAsk'])
 const EFFORTS = new Set(['low', 'medium', 'high', 'xhigh', 'max'])
-const SHAPES = new Set(['blob', 'round', 'triangle', 'hex', 'drop'])
+const SHAPE_SET = new Set<string>(SHAPES)
+const EYE_STYLES = new Set(['pill', 'tilted', 'happy', 'shut'])
 const PROVIDER_KINDS = new Set(['claude', 'codex', 'gemini', 'copilot', 'openai', 'opencode'])
 
 const DEFAULT_SETTINGS: TeamSettings = {
@@ -53,7 +54,9 @@ export function parseAgent(raw: unknown, label = 'agent'): Agent {
   const effort = r.effort === undefined ? 'medium' : asString(r.effort, `${label}.effort`)
   if (!EFFORTS.has(effort)) fail(`${label}.effort is invalid`)
   const shape = r.shape === undefined ? 'blob' : asString(r.shape, `${label}.shape`)
-  if (!SHAPES.has(shape)) fail(`${label}.shape must be one of ${[...SHAPES].join(', ')}`)
+  if (!SHAPE_SET.has(shape)) fail(`${label}.shape must be one of ${[...SHAPE_SET].join(', ')}`)
+  const eyes = r.eyes === undefined ? undefined : asString(r.eyes, `${label}.eyes`)
+  if (eyes !== undefined && !EYE_STYLES.has(eyes)) fail(`${label}.eyes must be one of ${[...EYE_STYLES].join(', ')}`)
   const name = asString(r.name, `${label}.name`).trim()
   if (name.includes('@')) fail(`${label}.name must not contain @`)
   const agent: Agent = {
@@ -77,6 +80,7 @@ export function parseAgent(raw: unknown, label = 'agent'): Agent {
   if (typeof r.cwd === 'string' && r.cwd.trim().length > 0) agent.cwd = r.cwd.trim()
   if (typeof r.department === 'string' && r.department.trim().length > 0) agent.department = r.department.trim()
   if (typeof r.scope === 'string' && r.scope.trim().length > 0) agent.scope = r.scope.trim()
+  if (eyes !== undefined) agent.eyes = eyes as NonNullable<Agent['eyes']>
   return agent
 }
 

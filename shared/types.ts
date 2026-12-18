@@ -1,6 +1,22 @@
 export type PermissionMode = 'default' | 'acceptEdits' | 'bypassPermissions' | 'plan' | 'dontAsk'
 export type Effort = 'low' | 'medium' | 'high' | 'xhigh' | 'max'
-export type AvatarShape = 'blob' | 'round' | 'triangle' | 'hex' | 'drop'
+export type AvatarShape =
+  | 'blob'
+  | 'round'
+  | 'triangle'
+  | 'hex'
+  | 'drop'
+  | 'pebble'
+  | 'squircle'
+  | 'egg'
+  | 'capsule'
+  | 'cloud'
+  | 'barrel'
+  | 'bean'
+  | 'gumdrop'
+
+/** How an employee's eyes are drawn. Missing means `pill`, so old teams keep their face. */
+export type AvatarEyes = 'pill' | 'tilted' | 'happy' | 'shut'
 
 export type McpServerDef =
   | { type: 'stdio'; command: string; args?: string[]; env?: Record<string, string> }
@@ -41,6 +57,8 @@ export interface Agent {
   scope?: string
   color: string
   shape: AvatarShape
+  /** Eye style. Missing means `pill` (the face every existing employee already has). */
+  eyes?: AvatarEyes
   /** Key into team.providers. Defaults to "claude". */
   provider: string
   model: string
