@@ -729,6 +729,88 @@ textarea {
   transition: transform 0.12s ease-out;
 }
 
+/* ---------- avatar idle: look around + blink ---------- */
+
+/* Only pill/tilted faces carry data-idle, so happy/shut arcs stay closed and still. */
+.avatar[data-idle='true'] > g {
+  transform-box: fill-box;
+  transform-origin: center;
+  transform-style: preserve-3d;
+  animation: avatar-look 5.2s ease-in-out infinite;
+}
+
+.avatar[data-idle='true'] .avatar-eyes > g {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: avatar-eye-walk 5.2s ease-in-out infinite;
+}
+
+.avatar[data-idle='true'] .avatar-eyes ellipse {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: avatar-blink 4.6s infinite;
+}
+
+@keyframes avatar-look {
+  0%,
+  18% {
+    transform: perspective(320px) rotateY(0deg);
+  }
+  30%,
+  44% {
+    transform: perspective(320px) rotateY(-11deg);
+  }
+  56%,
+  70% {
+    transform: perspective(320px) rotateY(11deg);
+  }
+  82%,
+  100% {
+    transform: perspective(320px) rotateY(0deg);
+  }
+}
+
+@keyframes avatar-eye-walk {
+  0%,
+  18% {
+    transform: translateX(0) translateZ(0);
+  }
+  30%,
+  44% {
+    transform: translateX(-1.6px) translateZ(2px);
+  }
+  56%,
+  70% {
+    transform: translateX(1.6px) translateZ(2px);
+  }
+  82%,
+  100% {
+    transform: translateX(0) translateZ(0);
+  }
+}
+
+@keyframes avatar-blink {
+  0%,
+  92%,
+  100% {
+    transform: scaleY(1);
+  }
+  95% {
+    transform: scaleY(0.08);
+  }
+  97% {
+    transform: scaleY(1);
+  }
+}
+
+@media (hover: hover) {
+  /* The pointer wins: its gaze freezes the idle walk and the head returns to centre. */
+  .avatar[data-idle='true']:hover > g,
+  .avatar[data-idle='true']:hover .avatar-eyes > g {
+    animation: none;
+  }
+}
+
 .avatar-brow,
 .avatar-mouth,
 .avatar-mouth-thinking {
@@ -1447,6 +1529,13 @@ textarea {
   .conversation,
   .section-chevron {
     transition: none;
+  }
+
+  /* No look walk, no blink: the face stays exactly as drawn. */
+  .avatar[data-idle='true'] > g,
+  .avatar[data-idle='true'] .avatar-eyes > g,
+  .avatar[data-idle='true'] .avatar-eyes ellipse {
+    animation: none;
   }
 
   /* The dot stays as the working cue; the lake stays still. */
