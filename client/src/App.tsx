@@ -5,7 +5,6 @@ import { ChatView } from './components/ChatView'
 import { Composer, type ReplyTarget } from './components/Composer'
 import { Menu, type MenuItem } from './components/Menu'
 import { NewChat } from './components/NewChat'
-import { Offices } from './components/Offices'
 import { Profile } from './components/Profile'
 import { Search } from './components/Search'
 import { Settings, type SettingsSection } from './components/Settings'
@@ -33,7 +32,7 @@ export function App() {
   /** undefined = closed, null = new chat, Conversation = editing */
   const [chatEditor, setChatEditor] = useState<Conversation | null | undefined>(undefined)
   const [search, setSearch] = useState(false)
-  const [officesOpen, setOfficesOpen] = useState(false)
+  const [workspacesOpen, setWorkspacesOpen] = useState(false)
   const [replyTo, setReplyTo] = useState<ReplyTarget | null>(null)
   const [jumpTo, setJumpTo] = useState<string | null>(null)
   const [readTick, setReadTick] = useState(0)
@@ -75,7 +74,7 @@ export function App() {
   useEffect(() => {
     const api = officesApi()
     if (!api) return
-    return api.onOpen(() => setOfficesOpen(true))
+    return api.onOpen(() => setWorkspacesOpen(true))
   }, [])
 
   const maybeNotify = (event: ServerEvent) => {
@@ -116,14 +115,14 @@ export function App() {
       if (e.key !== 'Escape') return
       if (menu) setMenu(null)
       else if (search) setSearch(false)
-      else if (officesOpen) setOfficesOpen(false)
+      else if (workspacesOpen) setWorkspacesOpen(false)
       else if (chatEditor !== undefined) setChatEditor(undefined)
       else if (settings) setSettings(null)
       else if (profile !== undefined) setProfile(undefined)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [menu, search, officesOpen, chatEditor, settings, profile])
+  }, [menu, search, workspacesOpen, chatEditor, settings, profile])
 
   const conversation = state.conversations.find((c) => c.id === activeId) ?? state.conversations.find((c) => c.id === 'group') ?? state.conversations[0]
 
@@ -208,6 +207,9 @@ export function App() {
         onSearch={() => setSearch(true)}
         theme={theme}
         onToggleTheme={toggle}
+        workspacesOpen={workspacesOpen}
+        onWorkspaces={() => setWorkspacesOpen((open) => !open)}
+        onWorkspacesClose={() => setWorkspacesOpen(false)}
       />
       <main className="main">
         <ChatView
@@ -305,7 +307,6 @@ export function App() {
           }}
         />
       )}
-      {officesOpen && <Offices onClose={() => setOfficesOpen(false)} />}
       {menu && <Menu x={menu.x} y={menu.y} items={menuItems(menu.conversationId)} onClose={() => setMenu(null)} />}
     </div>
   )

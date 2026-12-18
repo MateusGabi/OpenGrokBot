@@ -6,6 +6,7 @@ import { sidebarList, useCollapsedSections } from '../sidebar'
 import type { Theme } from '../theme'
 import { lastRead } from '../unread'
 import { Avatar, AvatarCluster } from './Avatar'
+import { WorkspacesPopover } from './Offices'
 
 interface SidebarProps {
   team: Team
@@ -24,9 +25,31 @@ interface SidebarProps {
   onSearch: () => void
   theme: Theme
   onToggleTheme: () => void
+  /** The profile at the foot of the sidebar opens the workspaces popover. */
+  onWorkspaces?: () => void
+  workspacesOpen?: boolean
+  onWorkspacesClose?: () => void
 }
 
-export function Sidebar({ team, conversations, activeId, busy, working, approvals, readTick, onSelect, onMenu, onSettings, onNewChat, onSearch, theme, onToggleTheme }: SidebarProps) {
+export function Sidebar({
+  team,
+  conversations,
+  activeId,
+  busy,
+  working,
+  approvals,
+  readTick,
+  onSelect,
+  onMenu,
+  onSettings,
+  onNewChat,
+  onSearch,
+  theme,
+  onToggleTheme,
+  onWorkspaces,
+  workspacesOpen = false,
+  onWorkspacesClose = () => {},
+}: SidebarProps) {
   const [q, setQ] = useState('')
   const [showHidden, setShowHidden] = useState(false)
   const [collapsed, toggleSection] = useCollapsedSections()
@@ -131,13 +154,14 @@ export function Sidebar({ team, conversations, activeId, busy, working, approval
         {showHidden && hidden.map(row)}
       </nav>
       <div className="sidebar-bottom">
+        {workspacesOpen && <WorkspacesPopover onClose={onWorkspacesClose} onSettings={onSettings} />}
         <button type="button" className="sidebar-item" onClick={onSettings}>
           <span className="sidebar-item-icon">
             <GearIcon />
           </span>
           <span>Settings</span>
         </button>
-        <SidebarUser owner={owner} company={team.company} onClick={onSettings} />
+        <SidebarUser owner={owner} company={team.company} onClick={onWorkspaces ?? onSettings} expanded={workspacesOpen} />
       </div>
     </aside>
   )
@@ -178,13 +202,14 @@ interface SidebarUserProps {
   owner: Person
   company: string
   onClick: () => void
+  expanded?: boolean
 }
 
 /** The owner strip at the foot of the sidebar: same row anatomy as a conversation, so
  *  height, spacing, typography, hover and truncation match the list above (MGM-184). */
-export function SidebarUser({ owner, company, onClick }: SidebarUserProps) {
+export function SidebarUser({ owner, company, onClick, expanded }: SidebarUserProps) {
   return (
-    <button type="button" className="conversation sidebar-user" onClick={onClick}>
+    <button type="button" className="conversation sidebar-user" onClick={onClick} aria-haspopup="dialog" aria-expanded={expanded}>
       <span className="conversation-avatar">
         <Avatar person={owner} size={44} />
       </span>
