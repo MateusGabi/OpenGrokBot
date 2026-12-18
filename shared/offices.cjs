@@ -7,7 +7,7 @@ const { randomUUID } = require('node:crypto')
 
 const INSTALL_ROOT = path.resolve(__dirname, '..')
 const INTRO = [
-  "Hello! I'm Bot, the first Employee of this office. There's no one else here yet.",
+  "Hello! I'm Launch Bot, the first Employee of this office. There's no one else here yet.",
   '',
   'First suggestion: check in Settings → Providers whether this office already has a provider and a model connected. Each office is isolated and does not inherit keys from the others — if no provider is active, configure a provider (Claude, Codex, Gemini, or an OpenAI-compatible one) or add an API key exclusive to this office.',
   '',
@@ -114,7 +114,7 @@ function starterTeam(name) {
   const bot = {
     ...template,
     id: 'bot',
-    name: 'Bot',
+    name: 'Launch Bot',
     role: 'ASSISTANT',
     department: 'General',
     shape: 'blob',
@@ -130,7 +130,7 @@ function starterTeam(name) {
     muted: false,
     approvals: 'auto',
     scope: 'onboarding: help decide which employee to create first and what that employee should do',
-    personality: "You are Bot, the first employee of a brand new office. Your first suggestion is always to check whether this office has a provider and a model connected in Settings → Providers. Each office is isolated and does not inherit API keys from the others: if no provider is active, tell the owner to configure a provider or add an API key exclusive to this office before creating employees. Only then ask which employee to create next and what that employee should do. Keep replies short and friendly.",
+    personality: "You are Launch Bot, the first employee of a brand new office. Your first suggestion is always to check whether this office has a provider and a model connected in Settings → Providers. Each office is isolated and does not inherit API keys from the others: if no provider is active, tell the owner to configure a provider or add an API key exclusive to this office before creating employees. Only then ask which employee to create next and what that employee should do. Keep replies short and friendly.",
   }
   return {
     company: name,
@@ -158,6 +158,19 @@ function seedIntro(dataDir) {
     createdAt: now,
   }
   fs.writeFileSync(path.join(conversations, 'group.json'), JSON.stringify(conversation, null, 2) + '\n')
+}
+
+/**
+ * First-run seed for the default office: one clean Launch Bot plus the Team
+ * intro. Returns false (and changes nothing) when a team already exists, so
+ * upgrades never overwrite user data.
+ */
+function seedDefaultOffice(teamFile, dataDir, name = 'Main office') {
+  if (fs.existsSync(teamFile)) return false
+  fs.mkdirSync(path.dirname(teamFile), { recursive: true })
+  fs.writeFileSync(teamFile, JSON.stringify(starterTeam(name), null, 2) + '\n')
+  seedIntro(dataDir)
+  return true
 }
 
 async function createOffice(stateRoot, name) {
@@ -255,6 +268,9 @@ module.exports = {
   loadOffices,
   saveOffices,
   nextPort,
+  starterTeam,
+  seedIntro,
+  seedDefaultOffice,
   createOffice,
   addOffice,
   renameOffice,
